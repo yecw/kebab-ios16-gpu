@@ -1815,10 +1815,14 @@ bool importTest(IOService *svc) {
     const char *importStage = "init";
     IOReturn importFail = kIOReturnSuccess;
 
-    /* 64 KiB pageable kernel buffer: its 16 KiB CPU pages need not be contiguous, so
-     * importTask follows multiple segments and the VM maps multiple spans. */
+    /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
+     * this probe imports the kernel_task buffer that withAddressRange can pin.
+     * (A pageable withCapacity buffer is a kernel_object range and
+     * IOMemoryDescriptor rejects extracting it: "physical with managed page".) */
     stage = "buffer";
-    buf = IOBufferMemoryDescriptor::withCapacity(65536, kIODirectionInOut, false);
+    buf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
+        static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
+        65536, UINT64_C(0xfffffffff000));
     if (!buf) { fail = kIOReturnNoMemory; goto done; }
     if (buf->prepare() != kIOReturnSuccess) { fail = kIOReturnError; goto done; }
     prepared = true;
