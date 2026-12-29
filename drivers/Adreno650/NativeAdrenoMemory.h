@@ -15,7 +15,21 @@ struct NativeAdrenoCpuState {
     uint64_t tcr,ttbr0,ttbr1,sctlr;
     uint64_t kernel_page_bytes,kernel_map_page_bytes;
 };
+/* CPU backing granule (4096 or 16384), independent of the GPU's 4096-byte SMMU tables. */
+size_t NativeAdrenoCpuPageBytes();
+IOReturn NativeAdrenoQueryCpuPages(NativeAdrenoCpuState *);
 IOReturn NativeAdrenoQueryCpu4K(NativeAdrenoCpuState *);
+/* Pure decoder shared by the real EL1 probe and the host geometry checks.
+ * Reference: UniXNU/Adreno740 NativeAdrenoMemory.h (16K/4K hybrid). */
+inline bool NativeAdrenoCpuGeometryMatches(const NativeAdrenoCpuState &state,size_t compiled_page_bytes)
+{
+    const size_t p=compiled_page_bytes;
+    if(p!=4096 && p!=16384)return false;
+    return state.kernel_page_bytes==p && state.kernel_map_page_bytes==p &&
+        ((state.tcr>>14)&3)==(p==4096?0u:2u) && ((state.tcr>>30)&3)==(p==4096?2u:1u) &&
+        (state.sctlr&1) && (state.ttbr1&UINT64_C(0x0000fffffffff000)) &&
+        !(state.ttbr1&uint64_t(p-1)&~UINT64_C(1));
+}
 enum NativeAdrenoCacheOperation {NativeAdrenoClean,NativeAdrenoCleanInvalidate,NativeAdrenoInvalidate};
 IOReturn NativeAdrenoMaintainOwnedPages(void *,size_t,NativeAdrenoCacheOperation);
 /* The same over whole physical pages of DRAM, through the kernel's physical aperture: data cache lines are physically tagged, so this
@@ -50,10 +64,13 @@ class NativeAdrenoMemory final {
     bool owner_uncached_=false;
     void *mapping_=nullptr;
     NativeAdrenoPhysicalSpan *spans_=nullptr;
+    NativeAdrenoPhysicalSpan *backing_spans_=nullptr;
     size_t bytes_=0,span_count_=0,span_capacity_=0;
+    size_t backing_bytes_=0,backing_span_count_=0;
     uint32_t device_references_=0;
     bool prepared_=false,quarantined_=false,write_combined_=false,system_=false,borrowed_=false,owned_=false;
     IOReturn takeSegments(IOBufferMemoryDescriptor *,size_t bytes,uint64_t limit,bool contiguous);
+    static size_t backingAllocationBytes(size_t bytes);
     IOReturn maintainImported(size_t offset,size_t bytes,NativeAdrenoCacheOperation);
 public:
     NativeAdrenoMemory()=default;
