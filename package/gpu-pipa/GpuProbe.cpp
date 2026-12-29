@@ -1448,6 +1448,11 @@ bool leaveSecure() {
     unsigned zap = 0, mode = 0;
     PE_parse_boot_argn("pipa-gpu-zap", &zap, sizeof zap);
     PE_parse_boot_argn("pipa-gpu-nozap", &mode, sizeof mode);
+    /* Mode 15 combines the GFander 2D draw probe with the existing no-zap
+     * secure-exit measurement (pipa-gpu-nozap=3: send CP_SET_SECURE_MODE(0)
+     * through the ring without loading ZAP).  The 600-byte working args have
+     * no room for another option, so this diagnostic mode selects it. */
+    if (!zap && !mode && gMode >= 15) mode = 3;
     if (gMode >= 14) (void)zapPreflight();
     if (zap) {
         if (!zapLoad()) return false;
