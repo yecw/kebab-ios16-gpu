@@ -2384,6 +2384,27 @@ static bool drawTest(IOUserClient *uc, uint64_t ibHandle, uint64_t ibIova, volat
         mismatch[pass] = GpuRenderFirstMismatch(tcpu, pass + 1);
         fences[pass] = *reinterpret_cast<volatile uint32_t *>(fcpu + 4);
         if (mismatch[pass] != GpuRenderBoBytes) {
+            const volatile uint32_t *tw = reinterpret_cast<const volatile uint32_t *>(
+                tcpu + GpuRenderTargetOffsetFor(pass));
+            const volatile uint32_t *fw = reinterpret_cast<const volatile uint32_t *>(fcpu);
+            const volatile uint32_t *sw = reinterpret_cast<const volatile uint32_t *>(tcpu);
+            char dbg[260];
+            int n = snprintf(dbg, sizeof dbg,
+                "KEBAB DRAWDBG pass=%u mismatch=%x t=%08x %08x %08x %08x %08x %08x %08x %08x ctrl=%08x sent=%08x t1=%08x fence=%u\n",
+                pass, mismatch[pass], tw[0], tw[1], tw[2], tw[3], tw[4], tw[5], tw[6], tw[7],
+                sw[0x80 / 4], sw[0], sw[GpuRenderTargetOffsetFor(1) / 4], fences[pass]);
+            if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(dbg, (size_t)n);
+            n = snprintf(dbg, sizeof dbg,
+                "KEBAB DRAWDBG ev0=%08x,%08x ev1=%08x,%08x ev2=%08x,%08x diag=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                fw[0x80 / 4], fw[0x84 / 4], fw[0xc0 / 4], fw[0xc4 / 4], fw[0x100 / 4], fw[0x104 / 4],
+                fw[0x300 / 4], fw[0x304 / 4], fw[0x308 / 4], fw[0x30c / 4],
+                fw[0x310 / 4], fw[0x314 / 4], fw[0x318 / 4], fw[0x31c / 4]);
+            if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(dbg, (size_t)n);
+            n = snprintf(dbg, sizeof dbg,
+                "KEBAB DRAWDBG diag2=%08x %08x %08x %08x %08x %08x %08x %08x %08x %08x\n",
+                fw[0x320 / 4], fw[0x324 / 4], fw[0x328 / 4], fw[0x32c / 4], fw[0x330 / 4],
+                fw[0x334 / 4], fw[0x338 / 4], fw[0x33c / 4], fw[0x340 / 4], fw[0x344 / 4]);
+            if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(dbg, (size_t)n);
             stage = pass ? "pass1-pixels" : "pass0-pixels";
             fail = kIOReturnError; goto done;
         }
