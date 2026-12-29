@@ -1942,7 +1942,7 @@ bool importTest(IOService *svc) {
         st = ucCall(uc, NativeAdrenoMethodWaitFence, &bwait, nullptr);
         if (st) { bigFail = st; goto done; }
         bigStage = "big-readback";
-        uint8_t *bcpu = static_cast<uint8_t *>(bigMap->getVirtualAddress());
+        uint8_t *bcpu = reinterpret_cast<uint8_t *>(bigMap->getVirtualAddress());
         if (!bcpu) { bigFail = kIOReturnNoMemory; goto done; }
         (void)NativeAdrenoMaintainOwnedPages(bcpu, 1048576, NativeAdrenoCleanInvalidate);
         gotBig[0] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x0);
