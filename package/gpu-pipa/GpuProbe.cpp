@@ -1905,6 +1905,11 @@ bool importTest(IOService *svc) {
     const char *hugeStage = "init";
     IOReturn hugeFail = kIOReturnSuccess;
     uint32_t hugeGot[6] = {};
+    bool nciTried = false, nciOk = false;
+    const char *nciStage = "init";
+    IOReturn nciFail = kIOReturnSuccess;
+    unsigned nciSegs = 0;
+    uint32_t nciViewGot[5] = {}, nciRawGot[5] = {};
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2394,6 +2399,133 @@ bool importTest(IOService *svc) {
         }
         hugeOk = hugeFail == kIOReturnSuccess;
 
+        /* 4 MiB wired but non-contiguous kernel buffer: BoImport's production
+         * caller is a user task with 16 KiB pages; the earlier 64 KiB import is
+         * physically contiguous. Allocate without kIOMemoryPhysicallyContiguous,
+         * count physical segments, import, map for GPU + client CPU view, write
+         * five markers across spans, read both views, unmap/free. */
+        nciTried = true;
+        {
+            const uint32_t nciBytes = 4u << 20;
+            const uint64_t nciIova = 0x50000000ULL;
+            IOBufferMemoryDescriptor *nbuf = nullptr;
+            IOMemoryDescriptor *nciDesc = nullptr;
+            IOMemoryMap *nciView = nullptr;
+            bool nbufPrepared = false, nciCpuMapped = false;
+            uint64_t nciHandle = 0, nciToken = 0;
+            IOOptionBits nciOpt = 0;
+            static const uint32_t nciOff[5] = {0u, 0x4000u, 0x100000u, 0x200000u, (4u << 20) - 4u};
+            static const uint32_t nciVal[5] = {0x6e6e6e01u, 0x6e6e6e02u, 0x6e6e6e03u, 0x6e6e6e04u, 0x6e6e6e05u};
+            auto failNci = [&](const char *why, IOReturn st) {
+                if (!nciFail) { nciFail = st ? st : kIOReturnError; nciStage = why; }
+            };
+            nbuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
+                static_cast<IOOptionBits>(kIODirectionInOut), nciBytes, 4096, UINT64_C(0xfffffffff000));
+            if (!nbuf) failNci("nci-alloc", kIOReturnNoMemory);
+            else if (nbuf->prepare() != kIOReturnSuccess) failNci("nci-prepare", kIOReturnError);
+            else nbufPrepared = true;
+            uint8_t *ncpu = nullptr;
+            if (!nciFail) {
+                ncpu = static_cast<uint8_t *>(nbuf->getBytesNoCopy());
+                if (!ncpu) failNci("nci-map", kIOReturnNoMemory);
+            }
+            if (!nciFail) {
+                memset(ncpu, 0, nciBytes);
+                uint64_t off = 0, lastEnd = 0;
+                bool first = true;
+                while (off < nciBytes) {
+                    IOByteCount len = 0;
+                    addr64_t p = nbuf->getPhysicalSegment(off, &len, kIOMemoryMapperNone);
+                    if (!p || !len || (p & 4095)) { failNci("nci-phys", kIOReturnError); break; }
+                    size_t step = size_t(len & ~IOByteCount(4095));
+                    if (!step) step = 4096;
+                    if (step > nciBytes - off) step = nciBytes - off;
+                    if (first || p != lastEnd) { ++nciSegs; first = false; }
+                    lastEnd = p + step; off += step;
+                }
+            }
+            if (!nciFail) {
+                NativeAdrenoAbiBoImport ni{static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ncpu)), nciBytes};
+                NativeAdrenoAbiBoAllocReply nr{};
+                IOReturn st = ucCall(uc, NativeAdrenoMethodBoImport, &ni, &nr);
+                if (st) failNci("nci-import", st); else nciHandle = nr.handle;
+            }
+            if (!nciFail) {
+                NativeAdrenoAbiBoMap nm{nciHandle, nciIova, 3, 0, 2, 0};
+                NativeAdrenoAbiBoMapReply nmr{};
+                IOReturn st = ucCall(uc, NativeAdrenoMethodBoMap, &nm, &nmr);
+                if (st) failNci("nci-map", st);
+            }
+            if (!nciFail) {
+                NativeAdrenoAbiBoCpuMap ncm{nciHandle};
+                NativeAdrenoAbiBoCpuMapReply ncr{};
+                IOReturn st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &ncm, &ncr);
+                if (st) failNci("nci-cpumap", st); else { nciToken = ncr.token; nciCpuMapped = true; }
+            }
+            if (!nciFail) {
+                IOReturn st = uc->clientMemoryForType((uint32_t)nciToken, &nciOpt, &nciDesc);
+                if (st || !nciDesc) failNci("nci-clientMemory", st ? st : kIOReturnNoMemory);
+            }
+            if (!nciFail) {
+                nciView = nciDesc->createMappingInTask(kernel_task, 0, nciOpt);
+                if (!nciView) failNci("nci-view", kIOReturnNoMemory);
+            }
+            if (!nciFail) {
+                uint32_t w[20] = {};
+                for (unsigned i = 0; i < 5 && !nciFail; ++i) {
+                    if (AdrenoPM4Type7(0x3d, 3, &w[i * 4]) != AdrenoPM4Success) { failNci("nci-ib", kIOReturnError); break; }
+                    w[i * 4 + 1] = uint32_t(nciIova + nciOff[i]);
+                    w[i * 4 + 2] = uint32_t((nciIova + nciOff[i]) >> 32);
+                    w[i * 4 + 3] = nciVal[i];
+                }
+                if (!nciFail) {
+                    for (unsigned i = 0; i < 20; ++i) iw[i] = w[i];
+                    __asm__ volatile("dsb sy" ::: "memory");
+                    memset(submit, 0, sizeof(*submit));
+                    submit->buffer_count = 1;
+                    submit->buffers[0] = {ib.handle, 0x20010000ULL, 80};
+                    submit->queue = 0;
+                    NativeAdrenoAbiSubmitReply sr{};
+                    IOReturn st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &sr);
+                    if (st) failNci("nci-submit", st);
+                    if (!nciFail) {
+                        NativeAdrenoAbiWaitFence nw{sr.fence, 2000000000ULL};
+                        st = ucCall(uc, NativeAdrenoMethodWaitFence, &nw, nullptr);
+                        if (st) failNci("nci-wait", st);
+                    }
+                }
+            }
+            if (!nciFail) {
+                nciStage = "readback";
+                __asm__ volatile("dsb sy" ::: "memory");
+                uint8_t *v = static_cast<uint8_t *>(nciView->getVirtualAddress());
+                if (!v) failNci("nci-readback", kIOReturnNoMemory);
+                else for (unsigned i = 0; i < 5; ++i) nciViewGot[i] = *reinterpret_cast<volatile uint32_t *>(v + nciOff[i]);
+                if (!nciFail) {
+                    (void)NativeAdrenoMaintainOwnedPages(ncpu, nciBytes, NativeAdrenoCleanInvalidate);
+                    for (unsigned i = 0; i < 5; ++i) nciRawGot[i] = *reinterpret_cast<volatile uint32_t *>(ncpu + nciOff[i]);
+                }
+                for (unsigned i = 0; i < 5 && !nciFail; ++i) {
+                    if (nciViewGot[i] != nciVal[i] || nciRawGot[i] != nciVal[i]) failNci("nci-readback", kIOReturnError);
+                }
+            }
+            if (nciView) nciView->release();
+            if (nciDesc) nciDesc->release();
+            if (nciCpuMapped) {
+                NativeAdrenoAbiBoCpuUnmap ncu{nciHandle, nciToken, 0};
+                IOReturn st = ucCall(uc, NativeAdrenoMethodBoCpuUnmap, &ncu, nullptr);
+                if (st) failNci("nci-cpuunmap", st);
+            }
+            if (nciHandle) {
+                NativeAdrenoAbiBoFree nf{nciHandle};
+                IOReturn st = ucCall(uc, NativeAdrenoMethodBoFree, &nf, nullptr);
+                if (st) failNci("nci-free", st);
+            }
+            if (nbufPrepared && nbuf) nbuf->complete();
+            if (nbuf) nbuf->release();
+            nciOk = !nciFail;
+        }
+
         /* Remaining client ABI methods used by the native client: timestamp,
          * status, BO metadata and GPU priority, plus two invalid requests that
          * must be rejected without touching the GPU. */
@@ -2571,6 +2703,15 @@ done:
             hugeGot[0], hugeGot[1], hugeGot[2], hugeGot[3], hugeGot[4], hugeGot[5]);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
+    if (nciTried) {
+        char line[260];
+        int n = snprintf(line, sizeof line,
+            "GPUROW NCI %s size=%u segs=%u stage=%s st=%x view=%08x %08x %08x %08x %08x raw=%08x %08x %08x %08x %08x\n",
+            nciOk ? "ok" : "stopped", 4u << 20, nciSegs, nciStage, (unsigned)nciFail,
+            nciViewGot[0], nciViewGot[1], nciViewGot[2], nciViewGot[3], nciViewGot[4],
+            nciRawGot[0], nciRawGot[1], nciRawGot[2], nciRawGot[3], nciRawGot[4]);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
     if (uapiTried) {
         char line[200];
         int n = snprintf(line, sizeof line,
@@ -2593,7 +2734,8 @@ done:
     }
     return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) &&
            (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!hugeTried || hugeOk) &&
-           (!uapiTried || uapiOk) && (!negTried || negOk) && (!drawTried || drawOk);
+           (!nciTried || nciOk) && (!uapiTried || uapiOk) && (!negTried || negOk) &&
+           (!drawTried || drawOk);
 }
 
 
