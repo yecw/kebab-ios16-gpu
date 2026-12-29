@@ -2341,7 +2341,9 @@ bool importTest(IOService *svc) {
             ++negChecks; negStage = "alloc-temp";
             IOReturn nst = ucCall(uc, NativeAdrenoMethodBoAlloc, &na, &nb);
             if (nst) { negFail = nst; goto done; }
-            NativeAdrenoAbiBoMap nm{nb.handle, 0x1000ULL, 3, 0, 2, 0};
+            /* Kernel clients have no client-window scope, so a low aligned
+             * IOVA (0x1000) is accepted; an unaligned IOVA is always refused. */
+            NativeAdrenoAbiBoMap nm{nb.handle, 0x20000001ULL, 3, 0, 2, 0};
             NativeAdrenoAbiBoMapReply nmr{};
             if (!neg("map-invalid-iova", ucCall(uc, NativeAdrenoMethodBoMap, &nm, &nmr))) {
                 NativeAdrenoAbiBoFree nf{nb.handle};
