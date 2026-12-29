@@ -2296,7 +2296,9 @@ bool importTest(IOService *svc) {
         hugeTried = true;
         {
             const uint32_t hugeBytes = 64u << 20;
-            const uint64_t hugeIova = 0x30000000ULL;
+            /* 0x30000000 is the kernel's ring1/memptrs1 IOVA in this GPU
+             * context; 0x40000000 is unused by kernel buffers and the client. */
+            const uint64_t hugeIova = 0x40000000ULL;
             NativeAdrenoAbiBoAlloc ha{hugeBytes, 12, 0};
             NativeAdrenoAbiBoAllocReply hb{};
             NativeAdrenoAbiBoCpuMapReply hcr{};
@@ -2378,16 +2380,14 @@ bool importTest(IOService *svc) {
             if (hmap) hmap->release();
             if (hdesc) hdesc->release();
             if (hCpuMapped) {
-                hugeStage = "cpuunmap";
                 NativeAdrenoAbiBoCpuUnmap hcu{hb.handle, hcr.token, 0};
                 hst = ucCall(uc, NativeAdrenoMethodBoCpuUnmap, &hcu, nullptr);
-                if (hst && !hugeFail) hugeFail = hst;
+                if (hst && !hugeFail) { hugeFail = hst; hugeStage = "cpuunmap"; }
             }
             if (hb.handle) {
-                hugeStage = "free";
                 NativeAdrenoAbiBoFree hf{hb.handle};
                 hst = ucCall(uc, NativeAdrenoMethodBoFree, &hf, nullptr);
-                if (hst && !hugeFail) hugeFail = hst;
+                if (hst && !hugeFail) { hugeFail = hst; hugeStage = "free"; }
             }
             (void)hMapped;
             hugeOk = hugeFail == kIOReturnSuccess;
