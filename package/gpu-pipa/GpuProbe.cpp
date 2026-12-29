@@ -1961,7 +1961,9 @@ bool importTest(IOService *svc) {
         memset(submit, 0, sizeof(*submit));
         submit->buffer_count = 2;
         submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
-        submit->buffers[1] = {ib.handle, 0x20010100ULL, 48};
+        /* Exactly one 4-word CP_MEM_WRITE packet (16 bytes): trailing zero words
+         * after the packet are not a valid PM4 terminator and hung the CP. */
+        submit->buffers[1] = {ib.handle, 0x20010100ULL, 16};
         NativeAdrenoAbiSubmitReply bsr{};
         st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &bsr);
         if (st) { bigFail = st; goto done; }
