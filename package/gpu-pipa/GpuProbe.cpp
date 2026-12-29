@@ -1904,7 +1904,7 @@ bool importTest(IOService *svc) {
     bool hugeTried = false, hugeOk = false;
     const char *hugeStage = "init";
     IOReturn hugeFail = kIOReturnSuccess;
-    uint32_t hugeGot[3] = {};
+    uint32_t hugeGot[6] = {};
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2290,15 +2290,16 @@ bool importTest(IOService *svc) {
         }
 
         /* 64 MiB multi-span system BO: the Metal runtime's memory-pool block
-         * size (NativeAdrenoGpuContext.h comment). Allocate, map in the kernel
-         * window at 0x30000000, write three markers via CP at offsets 0,
-         * 32 MiB and 64 MiB-4, read back, then explicit unmap/free. */
+         * size (NativeAdrenoGpuContext.h comment). Two sequential cycles:
+         * allocate/map at 0x40000000 and 0x44000000, write three CP markers at
+         * offsets 0, 32 MiB and 64 MiB-4, read back, explicit unmap/free each
+         * cycle (verifies VM/span reclamation and reuse). */
         hugeTried = true;
-        {
+        for (unsigned hc = 0; hc < 2 && !hugeFail; ++hc) {
             const uint32_t hugeBytes = 64u << 20;
             /* 0x30000000 is the kernel's ring1/memptrs1 IOVA in this GPU
-             * context; 0x40000000 is unused by kernel buffers and the client. */
-            const uint64_t hugeIova = 0x40000000ULL;
+             * context; 0x40000000/0x44000000 are unused by kernel buffers. */
+            const uint64_t hugeIova = 0x40000000ULL + uint64_t(hc) * 0x04000000ULL;
             NativeAdrenoAbiBoAlloc ha{hugeBytes, 12, 0};
             NativeAdrenoAbiBoAllocReply hb{};
             NativeAdrenoAbiBoCpuMapReply hcr{};
@@ -2307,7 +2308,7 @@ bool importTest(IOService *svc) {
             IOOptionBits hopt = 0;
             bool hMapped = false, hCpuMapped = false;
             IOReturn hst = kIOReturnSuccess;
-            static const uint32_t hv[3] = {0x64646401u, 0x64646402u, 0x64646403u};
+            const uint32_t hv[3] = {0x64646401u + hc * 0x100u, 0x64646402u + hc * 0x100u, 0x64646403u + hc * 0x100u};
             static const uint32_t ho[3] = {0u, 32u << 20, (64u << 20) - 4u};
 
             hugeStage = "alloc";
@@ -2369,10 +2370,10 @@ bool importTest(IOService *svc) {
                     if (!hugeFail) {
                         hugeStage = "readback";
                         __asm__ volatile("dsb sy" ::: "memory");
-                        hugeGot[0] = *reinterpret_cast<volatile uint32_t *>(hcpu + 0);
-                        hugeGot[1] = *reinterpret_cast<volatile uint32_t *>(hcpu + (32u << 20));
-                        hugeGot[2] = *reinterpret_cast<volatile uint32_t *>(hcpu + ((64u << 20) - 4u));
-                        if (hugeGot[0] != hv[0] || hugeGot[1] != hv[1] || hugeGot[2] != hv[2])
+                        hugeGot[hc * 3 + 0] = *reinterpret_cast<volatile uint32_t *>(hcpu + 0);
+                        hugeGot[hc * 3 + 1] = *reinterpret_cast<volatile uint32_t *>(hcpu + (32u << 20));
+                        hugeGot[hc * 3 + 2] = *reinterpret_cast<volatile uint32_t *>(hcpu + ((64u << 20) - 4u));
+                        if (hugeGot[hc * 3 + 0] != hv[0] || hugeGot[hc * 3 + 1] != hv[1] || hugeGot[hc * 3 + 2] != hv[2])
                             hugeFail = kIOReturnError;
                     }
                 }
@@ -2390,8 +2391,8 @@ bool importTest(IOService *svc) {
                 if (hst && !hugeFail) { hugeFail = hst; hugeStage = "free"; }
             }
             (void)hMapped;
-            hugeOk = hugeFail == kIOReturnSuccess;
         }
+        hugeOk = hugeFail == kIOReturnSuccess;
 
         /* Remaining client ABI methods used by the native client: timestamp,
          * status, BO metadata and GPU priority, plus two invalid requests that
@@ -2563,11 +2564,11 @@ done:
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
     if (hugeTried) {
-        char line[200];
+        char line[240];
         int n = snprintf(line, sizeof line,
-            "GPUROW HUGE %s stage=%s st=%x got=%08x %08x %08x bytes=%u\n",
+            "GPUROW HUGE %s cycles=2 stage=%s st=%x c0=%08x %08x %08x c1=%08x %08x %08x\n",
             hugeOk ? "ok" : "stopped", hugeStage, (unsigned)hugeFail,
-            hugeGot[0], hugeGot[1], hugeGot[2], 64u << 20);
+            hugeGot[0], hugeGot[1], hugeGot[2], hugeGot[3], hugeGot[4], hugeGot[5]);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
     if (uapiTried) {
