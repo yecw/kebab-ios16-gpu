@@ -1865,6 +1865,10 @@ bool importTest(IOService *svc) {
     const char *uapiStage = "init";
     IOReturn uapiFail = kIOReturnSuccess, uapiBadPriority = kIOReturnSuccess;
     uint64_t uapiTicks = 0, uapiFaults = 0, uapiSuspends = 0;
+    bool negTried = false, negOk = false;
+    const char *negStage = "init";
+    IOReturn negFail = kIOReturnSuccess;
+    unsigned negChecks = 0;
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2298,6 +2302,55 @@ bool importTest(IOService *svc) {
             uapiOk = true;
         }
 
+        /* Negative-path contract checks: every invalid request must be
+         * refused before any GPU command or mapping is created. */
+        negTried = true;
+        {
+            NativeAdrenoAbiSubmitReply zr{};
+            auto neg = [&](const char *name, IOReturn st) -> bool {
+                negStage = name; ++negChecks;
+                if (!st) { negFail = kIOReturnError; return false; }
+                return true;
+            };
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 129;
+            if (!neg("submit-129", ucCall(uc, NativeAdrenoMethodSubmit, submit, &zr))) goto done;
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {0xdeadbeefULL, 0x20010000ULL, 16};
+            if (!neg("submit-bad-handle", ucCall(uc, NativeAdrenoMethodSubmit, submit, &zr))) goto done;
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {ib.handle, 0x20010000ULL, 17};
+            if (!neg("submit-unaligned", ucCall(uc, NativeAdrenoMethodSubmit, submit, &zr))) goto done;
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {ib.handle, 0x20011000ULL, 16};
+            if (!neg("submit-out-of-range", ucCall(uc, NativeAdrenoMethodSubmit, submit, &zr))) goto done;
+            NativeAdrenoAbiQueue q0{0};
+            if (!neg("close-queue-0", ucCall(uc, NativeAdrenoMethodCloseQueue, &q0, nullptr))) goto done;
+            NativeAdrenoAbiBoCpuMap cmbad{0xdeadbeefULL};
+            NativeAdrenoAbiBoCpuMapReply cmr{};
+            if (!neg("cpumap-bad-handle", ucCall(uc, NativeAdrenoMethodBoCpuMap, &cmbad, &cmr))) goto done;
+            NativeAdrenoAbiBoCpuUnmap cub{ib.handle, 0xffffffffu, 0};
+            if (!neg("cpuunmap-bad-token", ucCall(uc, NativeAdrenoMethodBoCpuUnmap, &cub, nullptr))) goto done;
+            NativeAdrenoAbiBoFree fbad{0xdeadbeefULL};
+            if (!neg("free-bad-handle", ucCall(uc, NativeAdrenoMethodBoFree, &fbad, nullptr))) goto done;
+            NativeAdrenoAbiBoAlloc na{4096, 12, 0};
+            NativeAdrenoAbiBoAllocReply nb{};
+            if (!neg("alloc-temp", ucCall(uc, NativeAdrenoMethodBoAlloc, &na, &nb))) goto done;
+            NativeAdrenoAbiBoMap nm{nb.handle, 0x1000ULL, 3, 0, 2, 0};
+            NativeAdrenoAbiBoMapReply nmr{};
+            if (!neg("map-invalid-iova", ucCall(uc, NativeAdrenoMethodBoMap, &nm, &nmr))) {
+                NativeAdrenoAbiBoFree nf{nb.handle};
+                (void)ucCall(uc, NativeAdrenoMethodBoFree, &nf, nullptr);
+                goto done;
+            }
+            NativeAdrenoAbiBoFree nf{nb.handle};
+            if (!neg("free-temp", ucCall(uc, NativeAdrenoMethodBoFree, &nf, nullptr))) goto done;
+            negOk = true;
+        }
+
         /* GFander 0609-qualified 2D CP_BLIT pixel test through the pipa client.
          * Mode 15 only: mode 13/14 remain the pre-render regression diagnostics. */
         if (gMode >= 15) {
@@ -2360,6 +2413,12 @@ done:
             (unsigned long long)uapiSuspends, (unsigned)uapiBadPriority);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
+    if (negTried) {
+        char line[160];
+        int n = snprintf(line, sizeof line, "GPUROW NEG %s checks=%u stage=%s st=%x\n",
+                         negOk ? "ok" : "stopped", negChecks, negStage, (unsigned)negFail);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
     if (drawTried) {
         char line[200];
         int n = snprintf(line, sizeof line, "GPUROW %s\n", drawOut);
@@ -2367,7 +2426,7 @@ done:
     }
     return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) &&
            (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!uapiTried || uapiOk) &&
-           (!drawTried || drawOk);
+           (!negTried || negOk) && (!drawTried || drawOk);
 }
 
 
