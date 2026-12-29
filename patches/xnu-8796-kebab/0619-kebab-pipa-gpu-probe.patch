@@ -13,8 +13,8 @@
  extern void kebab_gpu_smmu_observe(void);
  extern void kebab_gpu_cc_prepare(void);
  extern void kebab_gpu_power_prepare(void);
-+extern void native_gpu_probe(void);
-+extern void native_gpu_dump_rows(void);
++extern void native_gpu_probe(void) __attribute__((weak_import));
++extern void native_gpu_dump_rows(void) __attribute__((weak_import));
  extern int kebab_gpu_pas_query(void);
  extern void kebab_dma_pool_prepare(void);
  extern void kebab_display_dsi_probe(void);
@@ -32,9 +32,9 @@
  		kebab_a650_gpu_render_hold_prepare();
  /* END A650_GPURENDER_DISPATCH */
 +	} else if (command == UD_PIPA_GPU) {
-+		native_gpu_probe();
++		if (native_gpu_probe) native_gpu_probe();
 +	} else if (command == UD_GPU_DUMP) {
-+		native_gpu_dump_rows();
++		if (native_gpu_dump_rows) native_gpu_dump_rows();
  	} else if (command == UD_ZAP_EXIT) {
  		int result=kebab_secure_exit_prepare();
  		printf("KEBAB ZAPEXIT: end; worker=%d; separate hardware completion receipt\n",result);

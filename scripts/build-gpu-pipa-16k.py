@@ -10,15 +10,18 @@ import json, os, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DEVICE = Path(os.environ.get('UNIXNU_DEVICE') or str(ROOT))
 OBJ = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
 c_recipe = json.loads((OBJ / 'bsd/DEVELOPMENT/bsd_init.o.json').read_text().strip().rstrip(','))
 cxx_recipe = json.loads((OBJ / 'iokit/DEVELOPMENT/IOPlatformExpert.cpo.json').read_text().strip().rstrip(','))
 out = ROOT / 'build/adreno740'
 out.mkdir(parents=True, exist_ok=True)
 
-driver = ROOT / 'drivers/Adreno650'
-kits = ROOT / 'kits'
-pkg = ROOT / 'package/gpu-pipa'
+driver = next((p for p in (ROOT / 'drivers/Adreno650', DEVICE / 'drivers/Adreno650') if p.is_dir()),
+              DEVICE / 'drivers/Adreno650')
+kits = next((p for p in (ROOT / 'kits', DEVICE / 'kits') if (p / 'ArmSmmu4K').is_dir()), DEVICE / 'kits')
+pkg = next((p for p in (ROOT / 'kits/kebab/gpu-pipa', ROOT / 'package/gpu-pipa', DEVICE / 'package/gpu-pipa')
+            if p.is_dir()), DEVICE / 'package/gpu-pipa')
 sources = sorted((kits / 'ArmSmmu4K').glob('ArmSmmu4K*.c')) + [kits / 'AdrenoPM4' / 'AdrenoPM4.c']
 sources += [kits / 'AdrenoFirmware' / (name + '.c') for name in
             ('AdrenoFirmware', 'AdrenoHfi', 'AdrenoHfiStartup', 'AdrenoHfiVotes')]
