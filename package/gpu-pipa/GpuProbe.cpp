@@ -1448,11 +1448,18 @@ bool leaveSecure() {
     unsigned zap = 0, mode = 0;
     PE_parse_boot_argn("pipa-gpu-zap", &zap, sizeof zap);
     PE_parse_boot_argn("pipa-gpu-nozap", &mode, sizeof mode);
-    /* Mode 15 combines the GFander 2D draw probe with the existing no-zap
-     * secure-exit measurement (pipa-gpu-nozap=3: send CP_SET_SECURE_MODE(0)
-     * through the ring without loading ZAP).  The 600-byte working args have
-     * no room for another option, so this diagnostic mode selects it. */
-    if (!zap && !mode && gMode >= 15) mode = 3;
+    /* Diagnostic mode layering (reference: the existing pipa-gpu-zap=1 and
+     * pipa-gpu-nozap=3 options above):
+     *   14 = regression only, default nozap, no draw stream;
+     *   15 = regression + GFander 0609 2D draw stream, default nozap (pre-auth
+     *        pixels stay A5, and no secure-exit command is sent);
+     *   16 = regression + raw pipa ZAP load/auth (pipa-gpu-zap=1 sequence) +
+     *        CP_SET_SECURE_MODE(0) + GFander 2D draw stream.
+     * The 606-byte working args have no room for an extra option, so mode 16
+     * selects the existing raw ZAP sequence. Mode 16 is built into its own
+     * offline image and must only be booted with explicit user authorization
+     * and physical recovery readiness; it never retries a ZAP call. */
+    if (!zap && !mode && gMode >= 16) zap = 1;
     if (gMode >= 14) (void)zapPreflight();
     if (zap) {
         if (!zapLoad()) return false;
@@ -3061,9 +3068,10 @@ extern "C" void native_gpu_probe(void) {
     changed();
     if (gMode || !parsed || !mode) return;
     /* Mode 13 is this 16K port's BoImport diagnostic, mode 14 adds the ZAP
-     * preflight; keep mode 12 as the original Metal stage and do not clamp
-     * either diagnostic back to 12. */
-    gMode = mode > 15 ? 15 : mode;
+     * preflight, mode 15 the GFander 2D draw probe, and mode 16 the offline
+     * raw-ZAP-auth + draw image (approval required before booting it); keep
+     * mode 12 as the original Metal stage and do not clamp diagnostics to 12. */
+    gMode = mode > 16 ? 16 : mode;
     // The row that says which mode the probe runs in is written after gpb_run(), and on
     // 2026-10-31 09:07 it said m7 for an image whose command line carries pipa-gpu=12. This row
     // records what was *parsed*, so the next boot separates "the argument differs" from "gMode
