@@ -230,6 +230,9 @@ if [ "$BOOTSTRAP" = 0 ]; then
 fi
 
 # --- build ------------------------------------------------------------------
+# XNU's link target does not list external archives as dependencies. Remove the
+# previous linked kernel before make so an updated GPU archive is always linked.
+rm -f "$OBJ/mach.development.kebab" "$OBJ/mach.development.kebab.unstripped"
 # The DEVELOPMENT config of xnu-8796 links the UBSan minimal runtime, which the
 # Xcode 16 toolchain only ships as a dynamic dylib and xnu expects from the
 # matching KDK. This hold has no KDK 13.5, so build the bring-up kernel with
