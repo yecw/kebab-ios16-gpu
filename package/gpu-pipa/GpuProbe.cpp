@@ -144,7 +144,8 @@ extern volatile uint32_t native_adreno_bo_memory[8];
 // interrupt that raises them.
 enum {kRowSummary, kRowGcc, kRowGpucc, kRowSmmu, kRowClk, kRowClk2, kRowGmu, kRowGmu2, kRowDbArc, kRowDbBcm, kRowLevels,
       kRowContext = kRowLevels + 3, kRowLoad, kRowHfi, kRowAfter, kRowGx, kRowGpuCtx, kRowCp, kRowCpState, kRowZap, kRowIrq,
-      kRowPublish, kRowMetal, kRowLive, kRowHang, kRowHang2, kRowFaults, kRowUche, kRowTiling, kRowCpErr, kRows};
+      kRowPublish, kRowMetal, kRowLive, kRowHang, kRowHang2, kRowFaults, kRowUche, kRowTiling, kRowCpErr,
+      kRowNci, kRows};
 extern "C" {
 char native_gpu_rows[kRows][256];
 volatile uint32_t native_gpu_changes;
@@ -2525,6 +2526,10 @@ bool importTest(IOService *svc) {
             if (nbufPrepared && nbuf) nbuf->complete();
             if (nbuf) nbuf->release();
             nciOk = !nciFail;
+            snprintf(native_gpu_rows[kRowNci], sizeof native_gpu_rows[0],
+                "NCI %s size=%u segs=%u stage=%s st=%x v0=%08x v4=%08x r0=%08x r4=%08x",
+                nciOk ? "ok" : "stopped", nciBytes, nciSegs, nciStage, (unsigned)nciFail,
+                nciViewGot[0], nciViewGot[4], nciRawGot[0], nciRawGot[4]);
         }
 
         /* Remaining client ABI methods used by the native client: timestamp,
