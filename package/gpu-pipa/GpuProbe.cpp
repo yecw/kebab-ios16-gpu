@@ -2228,9 +2228,12 @@ bool importTest(IOService *svc) {
             queueOk = queueGot[0] == 0x33333333u && queueGot[1] == 0x44444444u;
         }
 
-        /* GFander 0609-qualified 2D CP_BLIT pixel test through the pipa client. */
-        drawTried = true;
-        drawOk = drawTest(uc, ib.handle, 0x20010000ULL, iw, submit, drawOut, sizeof drawOut);
+        /* GFander 0609-qualified 2D CP_BLIT pixel test through the pipa client.
+         * Mode 15 only: mode 13/14 remain the pre-render regression diagnostics. */
+        if (gMode >= 15) {
+            drawTried = true;
+            drawOk = drawTest(uc, ib.handle, 0x20010000ULL, iw, submit, drawOut, sizeof drawOut);
+        }
     }
 done:
     if (fmap) fmap->release();
@@ -2907,7 +2910,7 @@ extern "C" void native_gpu_probe(void) {
     /* Mode 13 is this 16K port's BoImport diagnostic, mode 14 adds the ZAP
      * preflight; keep mode 12 as the original Metal stage and do not clamp
      * either diagnostic back to 12. */
-    gMode = mode > 14 ? 14 : mode;
+    gMode = mode > 15 ? 15 : mode;
     // The row that says which mode the probe runs in is written after gpb_run(), and on
     // 2026-10-31 09:07 it said m7 for an image whose command line carries pipa-gpu=12. This row
     // records what was *parsed*, so the next boot separates "the argument differs" from "gMode
