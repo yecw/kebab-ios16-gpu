@@ -2181,6 +2181,7 @@ extern "C" void native_gpu_probe(void) {
     boolean_t parsed = PE_parse_boot_argn("pipa-gpu", &mode, sizeof mode);
     /* 16K kebab boot-args are capped at 608 bytes; allow a short alias for the probe mode. */
     if (!parsed) parsed = PE_parse_boot_argn("pgpu", &mode, sizeof mode);
+    if (!parsed) parsed = PE_parse_boot_argn("pg", &mode, sizeof mode);
     // Before the early return, so this prints whichever path the call takes: a boot that reports
     // m7 and a boot that reports m12 differ here, and every row-based attempt was overwritten
     // before the 15 s scan could see it. It also says how many times this entry point ran, which
