@@ -1411,6 +1411,16 @@ bool zapPreflight() {
         metaBytes, 0xFFFFFFF000ULL);
     if (!meta) return fail("meta-alloc", -7);
     if (meta->prepare() != kIOReturnSuccess) { meta->release(); return fail("meta-prepare", -7); }
+    /* zapLoad later passes only getPhysicalSegment(0) to SMC INIT, so the
+     * metadata must be one physically contiguous, page-aligned run. Verify
+     * that without any SMC call, region access or write. */
+    IOByteCount metaExtent = 0, metaLastExtent = 0;
+    const addr64_t metaPhys = meta->getPhysicalSegment(0, &metaExtent, kIOMemoryMapperNone);
+    const addr64_t metaLast = meta->getPhysicalSegment(metaBytes - 1, &metaLastExtent, kIOMemoryMapperNone);
+    if (!metaPhys || (metaPhys & 0xfff) || metaExtent < metaBytes || metaLast != metaPhys) {
+        meta->complete(); meta->release();
+        return fail("meta-phys", -9);
+    }
     bool metaOk = false;
     uint8_t *dst = static_cast<uint8_t *>(meta->getBytesNoCopy());
     if (dst) {
@@ -1422,9 +1432,10 @@ bool zapPreflight() {
     meta->complete();
     meta->release();
     if (!metaOk) return fail("meta-copy", -8);
-    printf("KEBAB ZAP PREFLIGHT: ok size=%u phdrs=%u hash=%u load=%llx span=%llx reloc=%u meta=%zx region=outside phys=%llx bytes=%llx vm=%llx..%llx\n",
+    printf("KEBAB ZAP PREFLIGHT: ok size=%u phdrs=%u hash=%u load=%llx span=%llx reloc=%u meta=%zx meta_phys=%llx meta_extent=%llx region=outside phys=%llx bytes=%llx vm=%llx..%llx\n",
         (unsigned)size, phnum, hash, (unsigned long long)loadBytes, (unsigned long long)(hi - lo),
-        relocate ? 1u : 0u, metaBytes, (unsigned long long)kZapPhys, (unsigned long long)kZapBytes,
+        relocate ? 1u : 0u, metaBytes, (unsigned long long)metaPhys, (unsigned long long)metaExtent,
+        (unsigned long long)kZapPhys, (unsigned long long)kZapBytes,
         (unsigned long long)vm_first_phys, (unsigned long long)vm_last_phys);
     return true;
 }
