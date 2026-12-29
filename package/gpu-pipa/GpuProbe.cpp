@@ -1809,6 +1809,7 @@ bool importTest(IOService *svc) {
     IOUserClient *uc = nullptr;
     IOMemoryDescriptor *desc = nullptr, *bigDesc = nullptr;
     IOMemoryMap *map = nullptr, *bigMap = nullptr;
+    NativeAdrenoAbiSubmit *submit = nullptr;
     bool bigTried = false, bigOk = false;
     const char *bigStage = "init";
     IOReturn bigFail = kIOReturnSuccess;
@@ -1881,11 +1882,15 @@ bool importTest(IOService *svc) {
         for (unsigned i = 0; i < 12; ++i) iw[i] = words[i];
         __asm__ volatile("dsb sy" ::: "memory");
         stage = "Submit";
-        NativeAdrenoAbiSubmit submit{};
-        submit.buffer_count = 1;
-        submit.buffers[0] = {ib.handle, 0x20010000ULL, 48};
+        /* NativeAdrenoAbiSubmit is 32 + 24*128 = 3104 bytes: allocate it on the
+         * heap, not twice per call frame, so the 16K kernel stack has room. */
+        submit = static_cast<NativeAdrenoAbiSubmit *>(IOMalloc(sizeof(NativeAdrenoAbiSubmit)));
+        if (!submit) { fail = kIOReturnNoMemory; goto done; }
+        memset(submit, 0, sizeof(*submit));
+        submit->buffer_count = 1;
+        submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
         NativeAdrenoAbiSubmitReply sr{};
-        st = ucCall(uc, NativeAdrenoMethodSubmit, &submit, &sr);
+        st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &sr);
         if (st) { fail = st; goto done; }
         stage = "WaitFence";
         NativeAdrenoAbiWaitFence wait{sr.fence, 2000000000ULL};
@@ -1941,11 +1946,11 @@ bool importTest(IOService *svc) {
         for (unsigned i = 0; i < 12; ++i) iw[i] = words[i];
         __asm__ volatile("dsb sy" ::: "memory");
         bigStage = "big-submit";
-        NativeAdrenoAbiSubmit bsub{};
-        bsub.buffer_count = 1;
-        bsub.buffers[0] = {ib.handle, 0x20010000ULL, 48};
+        memset(submit, 0, sizeof(*submit));
+        submit->buffer_count = 1;
+        submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
         NativeAdrenoAbiSubmitReply bsr{};
-        st = ucCall(uc, NativeAdrenoMethodSubmit, &bsub, &bsr);
+        st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &bsr);
         if (st) { bigFail = st; goto done; }
         bigStage = "big-wait";
         NativeAdrenoAbiWaitFence bwait{bsr.fence, 2000000000ULL};
@@ -1968,6 +1973,7 @@ done:
     if (desc) desc->release();
     if (uc) { uc->clientClose(); uc->release(); }
     if (buf) { if (prepared) buf->complete(); buf->release(); }
+    if (submit) IOFree(submit, sizeof(NativeAdrenoAbiSubmit));
     {
         const char *istage = bigTried ? importStage : stage;
         IOReturn ifail = bigTried ? importFail : fail;
