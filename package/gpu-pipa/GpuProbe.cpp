@@ -1413,11 +1413,25 @@ bool zapPreflight() {
     if (meta->prepare() != kIOReturnSuccess) { meta->release(); return fail("meta-prepare", -7); }
     /* zapLoad later passes only getPhysicalSegment(0) to SMC INIT, so the
      * metadata must be one physically contiguous, page-aligned run. Verify
-     * that without any SMC call, region access or write. */
-    IOByteCount metaExtent = 0, metaLastExtent = 0;
+     * that without any SMC call, region access or write. getPhysicalSegment
+     * returns the physical address at the requested offset (base+offset) and
+     * the contiguous run length from there. */
+    IOByteCount metaExtent = 0;
     const addr64_t metaPhys = meta->getPhysicalSegment(0, &metaExtent, kIOMemoryMapperNone);
-    const addr64_t metaLast = meta->getPhysicalSegment(metaBytes - 1, &metaLastExtent, kIOMemoryMapperNone);
-    if (!metaPhys || (metaPhys & 0xfff) || metaExtent < metaBytes || metaLast != metaPhys) {
+    bool metaContig = metaPhys && !(metaPhys & 0xfff) && metaExtent >= metaBytes;
+    if (metaPhys && !metaContig) {
+        uint64_t covered = 0;
+        metaContig = true;
+        while (covered < metaBytes) {
+            IOByteCount extent = 0;
+            const addr64_t p = meta->getPhysicalSegment(covered, &extent, kIOMemoryMapperNone);
+            if (!p || !extent || p != metaPhys + covered || extent > metaBytes - covered) {
+                metaContig = false; break;
+            }
+            covered += extent;
+        }
+    }
+    if (!metaContig) {
         meta->complete(); meta->release();
         return fail("meta-phys", -9);
     }
