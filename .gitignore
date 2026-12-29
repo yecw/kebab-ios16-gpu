@@ -1,0 +1,28 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.orig
+*.rej
+
+# Private owner workbench outputs; release only reviewed source and receipts.
+*.img
+*.bin
+*.dmg
+*.ipsw
+*.raw
+*.key
+*.keyblob
+*.record
+*.tar.gz
+*.log
+!docs/qualification/**/*.log
+
+# Local overrides and generated validation/build outputs.
+/local.toml
+/.cache/
+/out/
+/build/
+
+# Local 16 KiB recipe inputs (symlinks into the workbench)
+refer/
+scripts/build-firehose.sh
