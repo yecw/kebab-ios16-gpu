@@ -2382,6 +2382,14 @@ done:
                  bigTried ? (bigOk ? "ok" : "stopped") : "skipped", bigStage, (unsigned)bigFail,
                  gotBig[0], gotBig[1], gotBig[2], gotBig[3],
                  freeTried ? (freeOk ? "ok" : "stopped") : "skipped", freeStage, (unsigned)freeFail);
+        size_t used = strlen(row);
+        if (uapiTried && used + 24 < cap) {
+            snprintf(row + used, cap - used, " | UAPI %s", uapiOk ? "ok" : "stopped");
+            used = strlen(row);
+        }
+        if (negTried && used + 40 < cap) {
+            snprintf(row + used, cap - used, " | NEG %s c=%u", negOk ? "ok" : "stopped", negChecks);
+        }
     }
     changed();
     {
