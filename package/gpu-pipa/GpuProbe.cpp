@@ -1808,14 +1808,17 @@ bool importTest(IOService *svc) {
     bool prepared = false;
     IOBufferMemoryDescriptor *buf = nullptr;
     IOUserClient *uc = nullptr;
-    IOMemoryDescriptor *desc = nullptr, *bigDesc = nullptr;
-    IOMemoryMap *map = nullptr, *bigMap = nullptr;
+    IOMemoryDescriptor *desc = nullptr, *bigDesc = nullptr, *ib2Desc = nullptr, *fdesc = nullptr;
+    IOMemoryMap *map = nullptr, *bigMap = nullptr, *ib2Map = nullptr, *fmap = nullptr;
     NativeAdrenoAbiSubmit *submit = nullptr;
     bool bigTried = false, bigOk = false;
     const char *bigStage = "init";
     IOReturn bigFail = kIOReturnSuccess;
     const char *importStage = "init";
     IOReturn importFail = kIOReturnSuccess;
+    bool freeTried = false, freeOk = false;
+    const char *freeStage = "init";
+    IOReturn freeFail = kIOReturnSuccess;
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -1945,25 +1948,49 @@ bool importTest(IOService *svc) {
             words[i * 4 + 3] = values[i];
         }
         for (unsigned i = 0; i < 12; ++i) iw[i] = words[i];
-        /* Second valid IB in the same BO at +0x100: one CP_MEM_WRITE of a fourth
-         * marker. buffers[] are all IBs (the CP chains them), not data references;
-         * this exercises the multi-IB path Turnip uses for large frames. */
+        /* Second valid IB in a separate BO (multi-BO chaining): one 16-byte
+         * CP_MEM_WRITE packet writing the fourth marker. */
+        bigStage = "big-ib2-alloc";
+        printf("KEBAB BIGBO: %s\n", bigStage);
+        NativeAdrenoAbiBoAlloc ib2Alloc{4096, 12, 0};
+        NativeAdrenoAbiBoAllocReply ib2{};
+        st = ucCall(uc, NativeAdrenoMethodBoAlloc, &ib2Alloc, &ib2);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-ib2-map";
+        printf("KEBAB BIGBO: %s\n", bigStage);
+        NativeAdrenoAbiBoMap mib2{ib2.handle, 0x20022000ULL, 1, 0, 2, 0};
+        NativeAdrenoAbiBoMapReply mib2r{};
+        st = ucCall(uc, NativeAdrenoMethodBoMap, &mib2, &mib2r);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-ib2-cpumap";
+        printf("KEBAB BIGBO: %s\n", bigStage);
+        NativeAdrenoAbiBoCpuMap cmib2{ib2.handle};
+        NativeAdrenoAbiBoCpuMapReply cib2r{};
+        st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &cmib2, &cib2r);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-ib2-clientMemory";
+        printf("KEBAB BIGBO: %s\n", bigStage);
+        IOOptionBits iopt = 0;
+        st = uc->clientMemoryForType(cib2r.token, &iopt, &ib2Desc);
+        if (st || !ib2Desc) { bigFail = st ? st : kIOReturnNoMemory; goto done; }
+        ib2Map = ib2Desc->createMappingInTask(kernel_task, 0, iopt);
+        if (!ib2Map) { bigFail = kIOReturnNoMemory; goto done; }
         {
-            uint32_t second[12] = {};
+            volatile uint32_t *iw2 = reinterpret_cast<volatile uint32_t *>(ib2Map->getVirtualAddress());
+            if (!iw2) { bigFail = kIOReturnNoMemory; goto done; }
+            uint32_t second[4] = {};
             if (AdrenoPM4Type7(0x3d, 3, &second[0]) != AdrenoPM4Success) { bigFail = kIOReturnError; goto done; }
             second[1] = uint32_t(0x20100000ULL + 0x40000u);
             second[2] = 0;
             second[3] = bigExtra;
-            for (unsigned i = 0; i < 12; ++i) iw[64 + i] = second[i];
+            for (unsigned i = 0; i < 4; ++i) iw2[i] = second[i];
         }
         __asm__ volatile("dsb sy" ::: "memory");
         bigStage = "big-submit";
         memset(submit, 0, sizeof(*submit));
         submit->buffer_count = 2;
         submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
-        /* Exactly one 4-word CP_MEM_WRITE packet (16 bytes): trailing zero words
-         * after the packet are not a valid PM4 terminator and hung the CP. */
-        submit->buffers[1] = {ib.handle, 0x20010100ULL, 16};
+        submit->buffers[1] = {ib2.handle, 0x20022000ULL, 16};
         NativeAdrenoAbiSubmitReply bsr{};
         st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &bsr);
         if (st) { bigFail = st; goto done; }
@@ -1981,8 +2008,48 @@ bool importTest(IOService *svc) {
         gotBig[2] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0xff000);
         gotBig[3] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x40000);
         bigOk = gotBig[0] == values[0] && gotBig[1] == values[1] && gotBig[2] == values[2] && gotBig[3] == bigExtra;
+
+        /* Explicit user BO lifecycle: BoMap -> BoCpuMap -> client view ->
+         * BoCpuUnmap -> BoFree (the order Turnip uses for every resource). */
+        freeTried = true;
+        freeStage = "free-alloc";
+        NativeAdrenoAbiBoAlloc fAlloc{4096, 12, 0};
+        NativeAdrenoAbiBoAllocReply fb{};
+        IOReturn fst = ucCall(uc, NativeAdrenoMethodBoAlloc, &fAlloc, &fb);
+        if (fst) { freeFail = fst; goto done; }
+        freeStage = "free-map";
+        NativeAdrenoAbiBoMap fm{fb.handle, 0x20200000ULL, 3, 0, 2, 0};
+        NativeAdrenoAbiBoMapReply fmr{};
+        fst = ucCall(uc, NativeAdrenoMethodBoMap, &fm, &fmr);
+        if (fst) { freeFail = fst; goto done; }
+        freeStage = "free-cpumap";
+        NativeAdrenoAbiBoCpuMap fcm{fb.handle};
+        NativeAdrenoAbiBoCpuMapReply fcr{};
+        fst = ucCall(uc, NativeAdrenoMethodBoCpuMap, &fcm, &fcr);
+        if (fst) { freeFail = fst; goto done; }
+        freeStage = "free-clientMemory";
+        IOOptionBits fopt = 0;
+        fst = uc->clientMemoryForType(fcr.token, &fopt, &fdesc);
+        if (fst || !fdesc) { freeFail = fst ? fst : kIOReturnNoMemory; goto done; }
+        fmap = fdesc->createMappingInTask(kernel_task, 0, fopt);
+        if (!fmap) { freeFail = kIOReturnNoMemory; goto done; }
+        fmap->release(); fmap = nullptr;
+        fdesc->release(); fdesc = nullptr;
+        freeStage = "free-cpuunmap";
+        NativeAdrenoAbiBoCpuUnmap fu{fb.handle, fcr.token, 0};
+        fst = ucCall(uc, NativeAdrenoMethodBoCpuUnmap, &fu, nullptr);
+        if (fst) { freeFail = fst; goto done; }
+        freeStage = "free-bofree";
+        NativeAdrenoAbiBoFree fr{fb.handle};
+        fst = ucCall(uc, NativeAdrenoMethodBoFree, &fr, nullptr);
+        if (fst) { freeFail = fst; goto done; }
+        freeOk = true;
     }
 done:
+    if (fmap) fmap->release();
+    if (fdesc) fdesc->release();
+    if (ib2Map) ib2Map->release();
+    if (ib2Desc) ib2Desc->release();
     if (bigMap) bigMap->release();
     if (bigDesc) bigDesc->release();
     if (map) map->release();
@@ -1993,10 +2060,11 @@ done:
     {
         const char *istage = bigTried ? importStage : stage;
         IOReturn ifail = bigTried ? importFail : fail;
-        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 ibs=2 stage=%s st=%x got=%08x %08x %08x %08x",
+        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 ibs=2 ib2bo=1 stage=%s st=%x got=%08x %08x %08x %08x | FREE %s stage=%s st=%x",
                  ok ? "ok" : "stopped", istage, (unsigned)ifail, got[0], got[1], got[2],
                  bigTried ? (bigOk ? "ok" : "stopped") : "skipped", bigStage, (unsigned)bigFail,
-                 gotBig[0], gotBig[1], gotBig[2], gotBig[3]);
+                 gotBig[0], gotBig[1], gotBig[2], gotBig[3],
+                 freeTried ? (freeOk ? "ok" : "stopped") : "skipped", freeStage, (unsigned)freeFail);
     }
     changed();
     {
@@ -2004,7 +2072,7 @@ done:
         int n = snprintf(line, sizeof line, "GPUROW %s\n", row);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
-    return ok && (!bigTried || bigOk);
+    return ok && (!bigTried || bigOk) && (!freeTried || freeOk);
 }
 
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
