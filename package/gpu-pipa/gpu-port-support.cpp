@@ -60,3 +60,20 @@ extern "C" void native_gpu_dump_rows(void)
         if (native_gpu_rows[i][0])
             printf("KEBAB PIPAGPU row[%u]: %s\n", i, native_gpu_rows[i]);
 }
+
+/* Optional kernel hooks referenced by the pinned 4K driver. The 16K kebab kernel has
+ * no BootLog export, DCVS table, or user-pmap query service; neutral definitions keep
+ * the GPU-probe archive linkable. None is a hardware capability or a success claim. */
+extern "C" volatile uint32_t native_gpu_dcvs[15];
+extern "C" volatile uint32_t native_gpu_dcvs[15] = {};
+extern "C" int boot_log_export_put(uint32_t generation, uint32_t total, uint32_t offset,
+    const void *data, uint32_t size)
+{
+    (void)generation; (void)total; (void)offset; (void)data; (void)size;
+    return 0;
+}
+extern "C" unsigned int native_pmap_user_mappings(uint32_t page, void **pmap, uint64_t *va, char *name)
+{
+    (void)page; (void)pmap; (void)va; (void)name;
+    return 0;
+}
