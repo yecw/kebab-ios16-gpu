@@ -2338,7 +2338,9 @@ bool importTest(IOService *svc) {
             if (!neg("free-bad-handle", ucCall(uc, NativeAdrenoMethodBoFree, &fbad, nullptr))) goto done;
             NativeAdrenoAbiBoAlloc na{4096, 12, 0};
             NativeAdrenoAbiBoAllocReply nb{};
-            if (!neg("alloc-temp", ucCall(uc, NativeAdrenoMethodBoAlloc, &na, &nb))) goto done;
+            ++negChecks; negStage = "alloc-temp";
+            IOReturn nst = ucCall(uc, NativeAdrenoMethodBoAlloc, &na, &nb);
+            if (nst) { negFail = nst; goto done; }
             NativeAdrenoAbiBoMap nm{nb.handle, 0x1000ULL, 3, 0, 2, 0};
             NativeAdrenoAbiBoMapReply nmr{};
             if (!neg("map-invalid-iova", ucCall(uc, NativeAdrenoMethodBoMap, &nm, &nmr))) {
@@ -2347,7 +2349,9 @@ bool importTest(IOService *svc) {
                 goto done;
             }
             NativeAdrenoAbiBoFree nf{nb.handle};
-            if (!neg("free-temp", ucCall(uc, NativeAdrenoMethodBoFree, &nf, nullptr))) goto done;
+            ++negChecks; negStage = "free-temp";
+            nst = ucCall(uc, NativeAdrenoMethodBoFree, &nf, nullptr);
+            if (nst) { negFail = nst; goto done; }
             negOk = true;
         }
 
