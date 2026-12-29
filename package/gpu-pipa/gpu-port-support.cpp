@@ -5,8 +5,6 @@
 #include <stdint.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOReturn.h>
-#include <libkern/c++/OSMetaClass.h>
-#include <libkern/c++/OSSymbol.h>
 #include <kern/task.h>
 
 extern "C" {
@@ -45,22 +43,8 @@ extern "C" char native_gpu_rows[32][256];
 extern "C" volatile uint32_t native_gpu_step;
 extern "C" volatile uint32_t native_gpu_changes;
 
-extern "C" kern_return_t OSKextLoadKextWithIdentifier(const char *);
-
 extern "C" void native_gpu_dump_rows(void)
 {
-    /* One-shot diagnostic for mode 12: confirm the prelinked original
-     * IOGPUFamily loads and report the exact IOAcceleratorES metaclass. */
-    static unsigned iogpu_probe_done;
-    if (!iogpu_probe_done) {
-        iogpu_probe_done = 1;
-        const kern_return_t kr = OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily");
-        const OSSymbol *sym = OSSymbol::withCString("IOAcceleratorES");
-        const OSMetaClass *meta = sym ? OSMetaClass::getMetaClassWithName(sym) : nullptr;
-        printf("KEBAB IOGPU: load=%d meta=%p size=%u\n", (int)kr, (void *)meta,
-            meta ? meta->getClassSize() : 0u);
-        if (sym) sym->release();
-    }
     printf("KEBAB PIPAGPU: step=%u changes=%u\n", (unsigned)native_gpu_step, (unsigned)native_gpu_changes);
     for (unsigned i = 0; i < 32; ++i)
         if (native_gpu_rows[i][0])
