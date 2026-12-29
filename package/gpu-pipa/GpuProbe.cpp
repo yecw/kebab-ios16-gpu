@@ -2302,6 +2302,7 @@ bool importTest(IOService *svc) {
             NativeAdrenoAbiBoCpuMapReply hcr{};
             IOMemoryDescriptor *hdesc = nullptr;
             IOMemoryMap *hmap = nullptr;
+            IOOptionBits hopt = 0;
             bool hMapped = false, hCpuMapped = false;
             IOReturn hst = kIOReturnSuccess;
             static const uint32_t hv[3] = {0x64646401u, 0x64646402u, 0x64646403u};
@@ -2325,13 +2326,12 @@ bool importTest(IOService *svc) {
             }
             if (!hugeFail) {
                 hugeStage = "clientMemory";
-                IOOptionBits hopt = 0;
                 hst = uc->clientMemoryForType(hcr.token, &hopt, &hdesc);
                 if (hst || !hdesc) hugeFail = hst ? hst : kIOReturnNoMemory;
             }
             if (!hugeFail) {
                 hugeStage = "mapping";
-                hmap = hdesc->createMappingInTask(kernel_task, 0, 0);
+                hmap = hdesc->createMappingInTask(kernel_task, 0, hopt);
                 if (!hmap) hugeFail = kIOReturnNoMemory;
             }
             if (!hugeFail) {
