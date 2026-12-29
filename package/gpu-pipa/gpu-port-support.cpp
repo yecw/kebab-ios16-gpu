@@ -7,7 +7,6 @@
 #include <IOKit/IOReturn.h>
 #include <IOKit/OSMetaClass.h>
 #include <IOKit/OSSymbol.h>
-#include <kern/kext_request_keys.h>
 #include <kern/task.h>
 
 extern "C" {
