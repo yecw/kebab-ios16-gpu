@@ -2412,7 +2412,8 @@ bool importTest(IOService *svc) {
             IOMemoryDescriptor *nciDesc = nullptr;
             IOMemoryMap *nciView = nullptr;
             bool nbufPrepared = false, nciCpuMapped = false;
-            uint64_t nciHandle = 0, nciToken = 0;
+            uint64_t nciHandle = 0;
+            uint32_t nciToken = 0;
             IOOptionBits nciOpt = 0;
             static const uint32_t nciOff[5] = {0u, 0x4000u, 0x100000u, 0x200000u, (4u << 20) - 4u};
             static const uint32_t nciVal[5] = {0x6e6e6e01u, 0x6e6e6e02u, 0x6e6e6e03u, 0x6e6e6e04u, 0x6e6e6e05u};
@@ -2463,7 +2464,7 @@ bool importTest(IOService *svc) {
                 if (st) failNci("nci-cpumap", st); else { nciToken = ncr.token; nciCpuMapped = true; }
             }
             if (!nciFail) {
-                IOReturn st = uc->clientMemoryForType((uint32_t)nciToken, &nciOpt, &nciDesc);
+                IOReturn st = uc->clientMemoryForType(nciToken, &nciOpt, &nciDesc);
                 if (st || !nciDesc) failNci("nci-clientMemory", st ? st : kIOReturnNoMemory);
             }
             if (!nciFail) {
@@ -2498,7 +2499,7 @@ bool importTest(IOService *svc) {
             if (!nciFail) {
                 nciStage = "readback";
                 __asm__ volatile("dsb sy" ::: "memory");
-                uint8_t *v = static_cast<uint8_t *>(nciView->getVirtualAddress());
+                uint8_t *v = reinterpret_cast<uint8_t *>(nciView->getVirtualAddress());
                 if (!v) failNci("nci-readback", kIOReturnNoMemory);
                 else for (unsigned i = 0; i < 5; ++i) nciViewGot[i] = *reinterpret_cast<volatile uint32_t *>(v + nciOff[i]);
                 if (!nciFail) {
