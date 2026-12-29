@@ -1904,27 +1904,33 @@ bool importTest(IOService *svc) {
          * the client's own kernel view and written at far offsets by the CP. */
         bigTried = true;
         bigStage = "big-alloc";
+        printf("KEBAB BIGBO: %s\n", bigStage);
         NativeAdrenoAbiBoAlloc bigAlloc{1048576, 12, 0};
         NativeAdrenoAbiBoAllocReply big{};
         st = ucCall(uc, NativeAdrenoMethodBoAlloc, &bigAlloc, &big);
         if (st) { bigFail = st; goto done; }
         bigStage = "big-map";
+        printf("KEBAB BIGBO: %s\n", bigStage);
         NativeAdrenoAbiBoMap mb{big.handle, 0x20100000ULL, 3, 0, 2, 0};
         NativeAdrenoAbiBoMapReply bmr{};
         st = ucCall(uc, NativeAdrenoMethodBoMap, &mb, &bmr);
         if (st) { bigFail = st; goto done; }
         bigStage = "big-cpumap";
+        printf("KEBAB BIGBO: %s\n", bigStage);
         NativeAdrenoAbiBoCpuMap cmb{big.handle};
         NativeAdrenoAbiBoCpuMapReply crb{};
         st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &cmb, &crb);
         if (st) { bigFail = st; goto done; }
         bigStage = "big-clientMemory";
+        printf("KEBAB BIGBO: %s\n", bigStage);
         IOOptionBits bopt = 0;
         st = uc->clientMemoryForType(crb.token, &bopt, &bigDesc);
         if (st || !bigDesc) { bigFail = st ? st : kIOReturnNoMemory; goto done; }
         bigMap = bigDesc->createMappingInTask(kernel_task, 0, bopt);
         if (!bigMap) { bigFail = kIOReturnNoMemory; goto done; }
         bigStage = "big-build-ib";
+        printf("KEBAB BIGBO: mapping va=%p len=%llu\n", (void *)bigMap->getVirtualAddress(),
+            (unsigned long long)bigDesc->getLength());
         for (unsigned i = 0; i < 3; ++i) {
             if (AdrenoPM4Type7(0x3d, 3, &words[i * 4]) != AdrenoPM4Success) { bigFail = kIOReturnError; goto done; }
             static const uint32_t bigOffsets[3] = {0x0u, 0x7f000u, 0xff000u};
@@ -1948,7 +1954,8 @@ bool importTest(IOService *svc) {
         bigStage = "big-readback";
         uint8_t *bcpu = reinterpret_cast<uint8_t *>(bigMap->getVirtualAddress());
         if (!bcpu) { bigFail = kIOReturnNoMemory; goto done; }
-        (void)NativeAdrenoMaintainOwnedPages(bcpu, 1048576, NativeAdrenoCleanInvalidate);
+        /* The driver's system BO view is what userspace maps; ucRound reads its
+         * target through it without an extra cache op. Do the same here. */
         gotBig[0] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x0);
         gotBig[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x7f000);
         gotBig[2] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0xff000);
