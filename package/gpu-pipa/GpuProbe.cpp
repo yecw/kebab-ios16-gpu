@@ -119,6 +119,7 @@ volatile uint64_t native_gpu_idle_sleeps, native_gpu_idle_spins;
 #include "NativeAdrenoTimer.h"
 #include "NativeAdrenoABI.h"
 #include "NativeAdrenoUserClient.h"
+#include "NativeAdrenoMemory.h"
 // The driver's restart hook setter (NativeAdrenoPublish.cpp) and its function type (NativeAdrenoSubmit.h).
 typedef IOReturn (*NativeAdrenoRestart)(void *cookie, NativeAdrenoRing *ring, uint32_t completed);
 extern "C" void native_adreno_set_restart(NativeAdrenoRestart restart, void *cookie);
@@ -1726,6 +1727,119 @@ bool selfTest() {
     return ok;
 }
 
+// Mode 13 diagnostic: BoImport + BoMap + GPU CP write into the caller's imported
+// pages. Reference: the BoImport contract in NativeAdrenoABI.h and official740
+// NativeAdrenoMemory.cpp importTask; this wraps it with the same kernel_task user
+// client and three CP_MEM_WRITEs the mode 11 self-test uses.
+bool importTest(IOService *svc) {
+    char *row = native_gpu_rows[kRowHang];
+    const size_t cap = sizeof native_gpu_rows[0];
+    const uint32_t values[3] = {0x11223344u, 0x55667788u, 0x99aabbccu};
+    uint32_t got[3] = {};
+    const char *stage = "init";
+    IOReturn fail = kIOReturnSuccess;
+    bool ok = false;
+    bool prepared = false;
+    IOBufferMemoryDescriptor *buf = nullptr;
+    IOUserClient *uc = nullptr;
+    IOMemoryDescriptor *desc = nullptr;
+    IOMemoryMap *map = nullptr;
+
+    stage = "buffer";
+    buf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
+        static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
+        4096, UINT64_C(0xfffffffff000));
+    if (!buf) { fail = kIOReturnNoMemory; goto done; }
+    if (buf->prepare() != kIOReturnSuccess) { fail = kIOReturnError; goto done; }
+    prepared = true;
+    {
+        uint8_t *cpu = static_cast<uint8_t *>(buf->getBytesNoCopy());
+        if (!cpu) { stage = "buffer-map"; fail = kIOReturnNoMemory; goto done; }
+        memset(cpu, 0, 4096);
+        (void)NativeAdrenoMaintainOwnedPages(cpu, 4096, NativeAdrenoClean);
+    }
+    if (!svc) { stage = "service"; fail = kIOReturnNotReady; goto done; }
+    stage = "client";
+    if (svc->newUserClient(kernel_task, nullptr, 0x4147, nullptr, &uc) != kIOReturnSuccess || !uc) {
+        fail = kIOReturnError; goto done;
+    }
+    {
+        stage = "BoAlloc";
+        NativeAdrenoAbiBoAlloc alloc{4096, 12, 0};
+        NativeAdrenoAbiBoAllocReply ib{};
+        IOReturn st = ucCall(uc, NativeAdrenoMethodBoAlloc, &alloc, &ib);
+        if (st) { fail = st; goto done; }
+        stage = "BoImport";
+        NativeAdrenoAbiBoImport req{static_cast<uint64_t>(reinterpret_cast<uintptr_t>(buf->getBytesNoCopy())), 4096};
+        NativeAdrenoAbiBoAllocReply imp{};
+        st = ucCall(uc, NativeAdrenoMethodBoImport, &req, &imp);
+        if (st) { fail = st; goto done; }
+        stage = "BoMap";
+        NativeAdrenoAbiBoMap mi{ib.handle, 0x20010000ULL, 1, 0, 2, 0};
+        NativeAdrenoAbiBoMap mt{imp.handle, 0x20011000ULL, 3, 0, 2, 0};
+        NativeAdrenoAbiBoMapReply mr{};
+        st = ucCall(uc, NativeAdrenoMethodBoMap, &mi, &mr);
+        if (st) { fail = st; goto done; }
+        st = ucCall(uc, NativeAdrenoMethodBoMap, &mt, &mr);
+        if (st) { fail = st; goto done; }
+        stage = "BoCpuMap";
+        NativeAdrenoAbiBoCpuMap cm{ib.handle};
+        NativeAdrenoAbiBoCpuMapReply cr{};
+        st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &cm, &cr);
+        if (st) { fail = st; goto done; }
+        stage = "clientMemory";
+        IOOptionBits opt = 0;
+        st = uc->clientMemoryForType(cr.token, &opt, &desc);
+        if (st || !desc) { fail = st ? st : kIOReturnNoMemory; goto done; }
+        map = desc->createMappingInTask(kernel_task, 0, opt);
+        if (!map) { stage = "map"; fail = kIOReturnNoMemory; goto done; }
+        stage = "build-ib";
+        uint32_t words[12] = {};
+        for (unsigned i = 0; i < 3; ++i) {
+            if (AdrenoPM4Type7(0x3d, 3, &words[i * 4]) != AdrenoPM4Success) { fail = kIOReturnError; goto done; }
+            words[i * 4 + 1] = uint32_t(0x20011000ULL + i * 4);
+            words[i * 4 + 2] = 0;
+            words[i * 4 + 3] = values[i];
+        }
+        volatile uint32_t *iw = reinterpret_cast<volatile uint32_t *>(map->getVirtualAddress());
+        if (!iw) { fail = kIOReturnNoMemory; goto done; }
+        for (unsigned i = 0; i < 12; ++i) iw[i] = words[i];
+        __asm__ volatile("dsb sy" ::: "memory");
+        stage = "Submit";
+        NativeAdrenoAbiSubmit submit{};
+        submit.buffer_count = 1;
+        submit.buffers[0] = {ib.handle, 0x20010000ULL, 48};
+        NativeAdrenoAbiSubmitReply sr{};
+        st = ucCall(uc, NativeAdrenoMethodSubmit, &submit, &sr);
+        if (st) { fail = st; goto done; }
+        stage = "WaitFence";
+        NativeAdrenoAbiWaitFence wait{sr.fence, 2000000000ULL};
+        st = ucCall(uc, NativeAdrenoMethodWaitFence, &wait, nullptr);
+        if (st) { fail = st; goto done; }
+        stage = "readback";
+        uint8_t *cpu = static_cast<uint8_t *>(buf->getBytesNoCopy());
+        (void)NativeAdrenoMaintainOwnedPages(cpu, 4096, NativeAdrenoCleanInvalidate);
+        got[0] = *reinterpret_cast<volatile uint32_t *>(cpu + 0);
+        got[1] = *reinterpret_cast<volatile uint32_t *>(cpu + 4);
+        got[2] = *reinterpret_cast<volatile uint32_t *>(cpu + 8);
+        ok = got[0] == values[0] && got[1] == values[1] && got[2] == values[2];
+    }
+done:
+    if (map) map->release();
+    if (desc) desc->release();
+    if (uc) { uc->clientClose(); uc->release(); }
+    if (buf) { if (prepared) buf->complete(); buf->release(); }
+    snprintf(row, cap, "IMPORT %s stage=%s st=%x got=%08x %08x %08x",
+             ok ? "ok" : "stopped", stage, (unsigned)fail, got[0], got[1], got[2]);
+    changed();
+    {
+        char line[200];
+        int n = snprintf(line, sizeof line, "GPUROW %s\n", row);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
+    return ok;
+}
+
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
 // bundle arrives through the boot-time addon mount (gpu-addon=1) and the owner trust module; the render server is the one
 // process granted its client, with the two that crashed in CoreImage's OpenGL ES path without a Metal device on UniXNU-tb128fu.
@@ -2097,7 +2211,11 @@ void gpuThread(void *, wait_result_t) {
          * sheng-gpu-metal=1. Mode 12 is this board's equivalent. Keep the self-test rows for
          * diagnosis, but do not let a failed first round gate service registration. */
         (void)selfTest();
-        if (gMode >= 12) metal();
+        if (gMode == 12) metal();
+        if (gMode >= 13) {
+            (void)importTest(native_adreno_published_service());
+            verdict(native_gpu_rows[kRowHang]);
+        }
         verdict(native_gpu_rows[kRowZap]);
         verdict(native_gpu_rows[kRowIrq]);
         verdict(native_gpu_rows[kRowMetal]);

@@ -329,7 +329,7 @@ IOReturn NativeAdrenoMemory::importTask(void *task,uint64_t address,size_t bytes
     if(bytes>budget)return kIOReturnNoResources;
     NativeAdrenoCpuState cpu{};
     native_adreno_import_stage=13;
-    IOReturn status=NativeAdrenoQueryCpu4K(&cpu);if(status!=kIOReturnSuccess)return status;
+    IOReturn status=NativeAdrenoQueryCpuPages(&cpu);if(status!=kIOReturnSuccess)return status;
     const uint64_t limit=UINT64_C(1)<<bits;
     imported_=importRange(address,bytes,kIODirectionInOut,task);
     native_adreno_import_stage=14;
@@ -366,15 +366,23 @@ prepared:
     span_capacity_=bytes/4096;
     spans_=IONewData(NativeAdrenoPhysicalSpan,span_capacity_);
     if(!spans_) {status=kIOReturnNoMemory;goto failed;}
-    for(size_t offset=0;offset<bytes;offset+=4096) {
+    /* Follow the descriptor's physical segments: on 16 KiB CPU pages a segment is 16 KiB, while the
+     * GPU still sees every 4 KiB offset of it. Reference: official740 NativeAdrenoMemory.cpp importTask. */
+    for(size_t offset=0;offset<bytes;) {
         IOByteCount length=0;
         addr64_t physical=imported_->getPhysicalSegment(offset,&length,kIOMemoryMapperNone);
-        if(!physical || (physical&4095) || length<4096 || physical>=limit || 4096>limit-physical)
+        if(!physical || (physical&4095) || length<4096 || physical>=limit)
+            {native_adreno_import_stage=18;native_adreno_import_fail_pa=physical;native_adreno_import_fail_offset=offset;
+             status=kIOReturnUnsupported;goto failed;}
+        size_t step=(size_t)(length&~IOByteCount(4095));
+        if(step>bytes-offset)step=bytes-offset;
+        if(step>limit-physical)
             {native_adreno_import_stage=18;native_adreno_import_fail_pa=physical;native_adreno_import_fail_offset=offset;
              status=kIOReturnUnsupported;goto failed;}
         if(span_count_ && physical==spans_[span_count_-1].physical+spans_[span_count_-1].bytes)
-            spans_[span_count_-1].bytes+=4096;
-        else spans_[span_count_++]={offset,physical,4096};
+            spans_[span_count_-1].bytes+=step;
+        else spans_[span_count_++]={offset,physical,step};
+        offset+=step;
     }
     native_adreno_import_stage=19;
     if(read_only_ && span_count_)native_adreno_readonly_phys=spans_[0].physical;
