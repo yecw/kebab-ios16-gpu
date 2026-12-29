@@ -1591,6 +1591,18 @@ IOReturn ucCall(IOUserClient *uc, uint32_t method, const void *in, void *out) {
     a.structureOutputSize = uint32_t(os);
     return uc->externalMethod(method, &a, nullptr, nullptr, nullptr);
 }
+/* NativeAdrenoMethodSetPriority is handled by the published AGX client before
+ * the core user client's size table (core inputSize(17) is SIZE_MAX), so call
+ * it with the exact ABI wire size. */
+IOReturn ucCallPriority(IOUserClient *uc, uint32_t foreground, uint32_t background) {
+    NativeAdrenoAbiPriority request{foreground, background};
+    IOExternalMethodArguments a{};
+    a.version = kIOExternalMethodArgumentsCurrentVersion;
+    a.selector = NativeAdrenoMethodSetPriority;
+    a.structureInput = &request;
+    a.structureInputSize = sizeof request;
+    return uc->externalMethod(a.selector, &a, nullptr, nullptr, nullptr);
+}
 int ucRound(IOService *svc) {
     uint32_t *p = native_gpu_publish;
     auto step = [&](IOReturn status) {
@@ -1849,6 +1861,10 @@ bool importTest(IOService *svc) {
     bool queueEarlyBusy = false, queueClosed = false;
     bool drawTried = false, drawOk = false;
     char drawOut[160] = {};
+    bool uapiTried = false, uapiOk = false;
+    const char *uapiStage = "init";
+    IOReturn uapiFail = kIOReturnSuccess, uapiBadPriority = kIOReturnSuccess;
+    uint64_t uapiTicks = 0, uapiFaults = 0, uapiSuspends = 0;
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2233,6 +2249,55 @@ bool importTest(IOService *svc) {
             queueOk = queueGot[0] == 0x33333333u && queueGot[1] == 0x44444444u;
         }
 
+        /* Remaining client ABI methods used by the native client: timestamp,
+         * status, BO metadata and GPU priority, plus two invalid requests that
+         * must be rejected without touching the GPU. */
+        uapiTried = true;
+        {
+            NativeAdrenoAbiTimestamp uts{};
+            uapiStage = "timestamp";
+            IOReturn ust = ucCall(uc, NativeAdrenoMethodGetTimestamp, nullptr, &uts);
+            if (ust) { uapiFail = ust; goto done; }
+            uapiTicks = uts.ticks;
+            NativeAdrenoAbiStatus ustatus{};
+            uapiStage = "status";
+            ust = ucCall(uc, NativeAdrenoMethodGetStatus, nullptr, &ustatus);
+            if (ust) { uapiFail = ust; goto done; }
+            uapiFaults = ustatus.faults;
+            uapiSuspends = ustatus.suspends;
+            NativeAdrenoAbiMetadata mset{};
+            mset.handle = ib.handle;
+            mset.bytes = 8;
+            memcpy(mset.text, "KEBABM01", 8);
+            uapiStage = "setmeta";
+            ust = ucCall(uc, NativeAdrenoMethodSetMetadata, &mset, nullptr);
+            if (ust) { uapiFail = ust; goto done; }
+            NativeAdrenoAbiMetadata mreq{};
+            mreq.handle = ib.handle;
+            mreq.bytes = NativeAdrenoAbiMetadataBytes;
+            NativeAdrenoAbiMetadata mget{};
+            uapiStage = "getmeta";
+            ust = ucCall(uc, NativeAdrenoMethodGetMetadata, &mreq, &mget);
+            if (ust) { uapiFail = ust; goto done; }
+            uapiStage = "meta-check";
+            if (mget.handle != ib.handle || mget.bytes != 8 || memcmp(mget.text, "KEBABM01", 8) != 0) {
+                uapiFail = kIOReturnError; goto done;
+            }
+            uapiStage = "priority";
+            ust = ucCallPriority(uc, 1, 2);
+            if (ust) { uapiFail = ust; goto done; }
+            uapiStage = "priority-bad";
+            uapiBadPriority = ucCallPriority(uc, 3, 2);
+            if (!uapiBadPriority) { uapiFail = kIOReturnError; goto done; }
+            uapiStage = "submit-zero";
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 0;
+            NativeAdrenoAbiSubmitReply zr{};
+            ust = ucCall(uc, NativeAdrenoMethodSubmit, submit, &zr);
+            if (!ust) { uapiFail = kIOReturnError; goto done; }
+            uapiOk = true;
+        }
+
         /* GFander 0609-qualified 2D CP_BLIT pixel test through the pipa client.
          * Mode 15 only: mode 13/14 remain the pre-render regression diagnostics. */
         if (gMode >= 15) {
@@ -2286,13 +2351,23 @@ done:
                          queueGot[0], queueGot[1], queueStage, (unsigned)queueFail);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
+    if (uapiTried) {
+        char line[200];
+        int n = snprintf(line, sizeof line,
+            "GPUROW UAPI %s stage=%s st=%x ticks=%llx faults=%llx suspends=%llx badpri=%x\n",
+            uapiOk ? "ok" : "stopped", uapiStage, (unsigned)uapiFail,
+            (unsigned long long)uapiTicks, (unsigned long long)uapiFaults,
+            (unsigned long long)uapiSuspends, (unsigned)uapiBadPriority);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
     if (drawTried) {
         char line[200];
         int n = snprintf(line, sizeof line, "GPUROW %s\n", drawOut);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
     return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) &&
-           (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!drawTried || drawOk);
+           (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!uapiTried || uapiOk) &&
+           (!drawTried || drawOk);
 }
 
 
