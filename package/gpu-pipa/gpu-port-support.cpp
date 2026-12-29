@@ -21,19 +21,6 @@ extern "C" size_t qcom_usb_debug_write(const void *data, size_t len)
     return len;
 }
 
-/* GPU interrupt route (SPI 300 / INTID 332) is not wired in this kernel yet. GpuProbe
- * calls this only from its mode-10 IRQ stage; modes 1-9 do not use it. Return a clean
- * refusal so the probe reports the missing stage instead of linking against a stub
- * that claims success. */
-extern "C" IOReturn armcpu_spi_attach(uint32_t intid, bool edge, void (*handler)(void *),
-    void *context, uint32_t *readback, uint64_t *router)
-{
-    (void)intid; (void)edge; (void)handler; (void)context;
-    if (readback) *readback = 0;
-    if (router) *router = 0;
-    return kIOReturnUnsupported;
-}
-
 /* GopFramebuffer handoff hooks used by NativeAdrenoPublish. The 16K display path is
  * KebabFramebuffer/AppleCLCD, not GopFramebuffer; publish is only reached at mode 11. */
 extern "C" IOReturn native_gop_handoff_call(uint32_t op, task_t task,
