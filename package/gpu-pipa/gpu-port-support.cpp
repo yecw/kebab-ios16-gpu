@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOReturn.h>
-#include <IOKit/OSMetaClass.h>
-#include <IOKit/OSSymbol.h>
+#include <libkern/c++/OSMetaClass.h>
+#include <libkern/c++/OSSymbol.h>
 #include <kern/task.h>
 
 extern "C" {
