@@ -47,6 +47,7 @@ roots = [
   "com.apple.IOTextEncryptionFamily",
   "com.apple.iokit.IOHIDFamily",
   "com.apple.iokit.IOHIDEventDriver",
+  "com.apple.iokit.IOGPUFamily",
 ]
 extra_args = ["--relocation-profile", "scripts/data/fairplay-relocation-profile-20H392.json"]
 
