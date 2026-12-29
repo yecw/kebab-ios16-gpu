@@ -1827,6 +1827,12 @@ bool importTest(IOService *svc) {
     const char *asyncStage = "init";
     IOReturn asyncFail = kIOReturnSuccess;
     uint32_t asyncGot[2] = {};
+    bool queueTried = false, queueOk = false;
+    const char *queueStage = "init";
+    IOReturn queueFail = kIOReturnSuccess;
+    uint32_t queueGot[2] = {};
+    uint64_t queueId = 0;
+    bool queueEarlyBusy = false, queueClosed = false;
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2149,6 +2155,67 @@ bool importTest(IOService *svc) {
             asyncGot[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x80004);
             asyncOk = asyncGot[0] == 0x11111111u && asyncGot[1] == 0x22222222u;
         }
+
+        /* Created queue lifecycle: CreateQueue -> job on default queue ->
+        job on created queue with wait_fence -> early CloseQueue (expect busy
+        while outstanding) -> WaitFence -> CloseQueue -> marker readback. */
+        queueTried = true;
+        queueStage = "queue-create";
+        {
+            NativeAdrenoAbiQueue qreq{0};
+            NativeAdrenoAbiQueueReply qrep{};
+            IOReturn qst = ucCall(uc, NativeAdrenoMethodCreateQueue, &qreq, &qrep);
+            if (qst || !qrep.queue) { queueFail = qst ? qst : kIOReturnError; goto done; }
+            queueId = qrep.queue;
+            queueStage = "queue-ib";
+            uint32_t qib1[4] = {}, qib2[4] = {};
+            if (AdrenoPM4Type7(0x3d, 3, &qib1[0]) != AdrenoPM4Success ||
+                AdrenoPM4Type7(0x3d, 3, &qib2[0]) != AdrenoPM4Success) {
+                queueFail = kIOReturnError; goto done;
+            }
+            qib1[1] = uint32_t(0x20100000ULL + 0x90000u); qib1[2] = 0; qib1[3] = 0x33333333u;
+            qib2[1] = uint32_t(0x20100000ULL + 0x90004u); qib2[2] = 0; qib2[3] = 0x44444444u;
+            for (unsigned i = 0; i < 4; ++i) { iw[i] = qib1[i]; iw[64 + i] = qib2[i]; }
+            __asm__ volatile("dsb sy" ::: "memory");
+            queueStage = "queue-submit-a";
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {ib.handle, 0x20010000ULL, 16};
+            submit->queue = 0;
+            NativeAdrenoAbiSubmitReply qa{};
+            qst = ucCall(uc, NativeAdrenoMethodSubmit, submit, &qa);
+            if (qst) { queueFail = qst; goto done; }
+            queueStage = "queue-submit-b";
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {ib.handle, 0x20010100ULL, 16};
+            submit->queue = queueId;
+            submit->wait_fence = qa.fence;
+            submit->wait_timeout_ns = 2000000000ULL;
+            NativeAdrenoAbiSubmitReply qb{};
+            qst = ucCall(uc, NativeAdrenoMethodSubmit, submit, &qb);
+            if (qst) { queueFail = qst; goto done; }
+            queueStage = "queue-close-early";
+            NativeAdrenoAbiQueue qc{queueId};
+            qst = ucCall(uc, NativeAdrenoMethodCloseQueue, &qc, nullptr);
+            if (qst == kIOReturnBusy) queueEarlyBusy = true;
+            else if (qst) { queueFail = qst; goto done; }
+            else queueClosed = true;
+            queueStage = "queue-wait";
+            NativeAdrenoAbiWaitFence qw{qb.fence, 2000000000ULL};
+            qst = ucCall(uc, NativeAdrenoMethodWaitFence, &qw, nullptr);
+            if (qst) { queueFail = qst; goto done; }
+            if (!queueClosed) {
+                queueStage = "queue-close";
+                qst = ucCall(uc, NativeAdrenoMethodCloseQueue, &qc, nullptr);
+                if (qst) { queueFail = qst; goto done; }
+                queueClosed = true;
+            }
+            queueStage = "queue-readback";
+            queueGot[0] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x90000);
+            queueGot[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x90004);
+            queueOk = queueGot[0] == 0x33333333u && queueGot[1] == 0x44444444u;
+        }
     }
 done:
     if (fmap) fmap->release();
@@ -2189,7 +2256,15 @@ done:
                          asyncOk ? "ok" : "stopped", asyncStage, (unsigned)asyncFail, asyncGot[0], asyncGot[1]);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
-    return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) && (!asyncTried || asyncOk);
+    if (queueTried) {
+        char line[160];
+        int n = snprintf(line, sizeof line, "GPUROW QUEUE %s qid=%llu earlyBusy=%u got=%08x %08x stage=%s st=%x\n",
+                         queueOk ? "ok" : "stopped", (unsigned long long)queueId, queueEarlyBusy ? 1u : 0u,
+                         queueGot[0], queueGot[1], queueStage, (unsigned)queueFail);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
+    return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) &&
+           (!asyncTried || asyncOk) && (!queueTried || queueOk);
 }
 
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
