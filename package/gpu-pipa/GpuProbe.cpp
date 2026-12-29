@@ -75,6 +75,7 @@ extern "C" vm_offset_t ml_io_map_unmappable(vm_offset_t, vm_size_t, uint32_t);
 extern "C" void ml_io_unmap(vm_offset_t, vm_size_t);
 #include <pexpert/pexpert.h>
 #include <string.h>
+#include "GpuRenderA650.h"
 extern "C" {
 #include "GpuPowerBoard.h"
 #include "A650Gmu.h"
@@ -1792,6 +1793,14 @@ bool selfTest() {
     return ok;
 }
 
+/* GFander 0609-qualified A650 2D solid-color CP_BLIT stream (reference:
+ * package/KebabA650RenderCore.h; command words and expected pixel pattern
+ * unchanged, with target/fence IOVAs parameterized into the pipa client
+ * window).  Runs two 32x32 RGBA8 passes over a 64 KiB system BO and checks
+ * every pixel, control marker and guard byte. */
+static bool drawTest(IOUserClient *uc, uint64_t ibHandle, uint64_t ibIova, volatile uint32_t *ibCpu,
+    NativeAdrenoAbiSubmit *submit, char *out, size_t cap);
+
 // Mode 13 diagnostic: BoImport + BoMap + GPU CP write into the caller's imported
 // pages. Reference: the BoImport contract in NativeAdrenoABI.h and official740
 // NativeAdrenoMemory.cpp importTask; this wraps it with the same kernel_task user
@@ -1833,6 +1842,8 @@ bool importTest(IOService *svc) {
     uint32_t queueGot[2] = {};
     uint64_t queueId = 0;
     bool queueEarlyBusy = false, queueClosed = false;
+    bool drawTried = false, drawOk = false;
+    char drawOut[160] = {};
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2216,6 +2227,10 @@ bool importTest(IOService *svc) {
             queueGot[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x90004);
             queueOk = queueGot[0] == 0x33333333u && queueGot[1] == 0x44444444u;
         }
+
+        /* GFander 0609-qualified 2D CP_BLIT pixel test through the pipa client. */
+        drawTried = true;
+        drawOk = drawTest(uc, ib.handle, 0x20010000ULL, iw, submit, drawOut, sizeof drawOut);
     }
 done:
     if (fmap) fmap->release();
@@ -2263,8 +2278,128 @@ done:
                          queueGot[0], queueGot[1], queueStage, (unsigned)queueFail);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
+    if (drawTried) {
+        char line[200];
+        int n = snprintf(line, sizeof line, "GPUROW %s\n", drawOut);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
     return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) &&
-           (!asyncTried || asyncOk) && (!queueTried || queueOk);
+           (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!drawTried || drawOk);
+}
+
+
+/* Runs the GFander 0609-qualified 2D CP_BLIT stream through the pipa user
+ * client.  Reference: GFander-kebab/package/KebabA650RenderCore.h and
+ * KebabNativeA650Render.h; see GpuRenderA650.h for the exact provenance.
+ * Target BO: 64 KiB mapped at 0x20300000; fence/event/diagnostic BO: 4 KiB
+ * mapped at 0x20400000. The IB BO (passed in) is mapped at 0x20010000. */
+static bool drawTest(IOUserClient *uc, uint64_t ibHandle, uint64_t ibIova, volatile uint32_t *ibCpu,
+    NativeAdrenoAbiSubmit *submit, char *out, size_t cap)
+{
+    const uint32_t targetIova = 0x20300000u;
+    const uint32_t fenceIova = 0x20400000u;
+    IOMemoryDescriptor *tdesc = nullptr, *fdesc = nullptr;
+    IOMemoryMap *tmap = nullptr, *fmap = nullptr;
+    const char *stage = "init";
+    IOReturn fail = kIOReturnSuccess;
+    uint8_t *tcpu = nullptr, *fcpu = nullptr;
+    uint32_t mismatch[2] = {}, fences[2] = {};
+    bool ok = false;
+
+    {
+        NativeAdrenoAbiBoAlloc ta{GpuRenderBoBytes, 12, 0};
+        NativeAdrenoAbiBoAllocReply tb{};
+        stage = "target-alloc";
+        IOReturn st = ucCall(uc, NativeAdrenoMethodBoAlloc, &ta, &tb);
+        if (st) { fail = st; goto done; }
+        stage = "target-map";
+        NativeAdrenoAbiBoMap tm{tb.handle, targetIova, 3, 0, 2, 0};
+        NativeAdrenoAbiBoMapReply tmr{};
+        st = ucCall(uc, NativeAdrenoMethodBoMap, &tm, &tmr);
+        if (st) { fail = st; goto done; }
+        stage = "target-cpumap";
+        NativeAdrenoAbiBoCpuMap tcm{tb.handle};
+        NativeAdrenoAbiBoCpuMapReply tcr{};
+        st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &tcm, &tcr);
+        if (st) { fail = st; goto done; }
+        stage = "target-clientMemory";
+        IOOptionBits topt = 0;
+        st = uc->clientMemoryForType(tcr.token, &topt, &tdesc);
+        if (st || !tdesc) { fail = st ? st : kIOReturnNoMemory; goto done; }
+        tmap = tdesc->createMappingInTask(kernel_task, 0, topt);
+        if (!tmap) { fail = kIOReturnNoMemory; goto done; }
+        tcpu = reinterpret_cast<uint8_t *>(tmap->getVirtualAddress());
+        if (!tcpu) { fail = kIOReturnNoMemory; goto done; }
+    }
+    {
+        NativeAdrenoAbiBoAlloc fa{4096, 12, 0};
+        NativeAdrenoAbiBoAllocReply fb{};
+        stage = "fence-alloc";
+        IOReturn st = ucCall(uc, NativeAdrenoMethodBoAlloc, &fa, &fb);
+        if (st) { fail = st; goto done; }
+        stage = "fence-map";
+        NativeAdrenoAbiBoMap fm{fb.handle, fenceIova, 3, 0, 2, 0};
+        NativeAdrenoAbiBoMapReply fmr{};
+        st = ucCall(uc, NativeAdrenoMethodBoMap, &fm, &fmr);
+        if (st) { fail = st; goto done; }
+        stage = "fence-cpumap";
+        NativeAdrenoAbiBoCpuMap fcm{fb.handle};
+        NativeAdrenoAbiBoCpuMapReply fcr{};
+        st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &fcm, &fcr);
+        if (st) { fail = st; goto done; }
+        stage = "fence-clientMemory";
+        IOOptionBits fopt = 0;
+        st = uc->clientMemoryForType(fcr.token, &fopt, &fdesc);
+        if (st || !fdesc) { fail = st ? st : kIOReturnNoMemory; goto done; }
+        fmap = fdesc->createMappingInTask(kernel_task, 0, fopt);
+        if (!fmap) { fail = kIOReturnNoMemory; goto done; }
+        fcpu = reinterpret_cast<uint8_t *>(fmap->getVirtualAddress());
+        if (!fcpu) { fail = kIOReturnNoMemory; goto done; }
+    }
+
+    for (uint32_t i = 0; i < GpuRenderBoBytes; ++i) tcpu[i] = GpuRenderSentinel;
+    for (uint32_t i = 0; i < 4096; ++i) fcpu[i] = 0;
+    __asm__ volatile("dsb sy" ::: "memory");
+
+    for (unsigned pass = 0; pass < GpuRenderPasses; ++pass) {
+        uint32_t words[GpuRenderWords] = {};
+        if (GpuRenderBuildWords(pass, words, targetIova, fenceIova) != GpuRenderWords) {
+            stage = "build-words"; fail = kIOReturnError; goto done;
+        }
+        for (unsigned i = 0; i < GpuRenderWords; ++i) ibCpu[i] = words[i];
+        __asm__ volatile("dsb sy" ::: "memory");
+        memset(submit, 0, sizeof(*submit));
+        submit->buffer_count = 1;
+        submit->buffers[0] = {ibHandle, ibIova, GpuRenderWords * 4};
+        submit->queue = 0;
+        NativeAdrenoAbiSubmitReply srep{};
+        stage = pass ? "pass1-submit" : "pass0-submit";
+        IOReturn st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &srep);
+        if (st) { fail = st; goto done; }
+        stage = pass ? "pass1-wait" : "pass0-wait";
+        NativeAdrenoAbiWaitFence wait{srep.fence, 2000000000ULL};
+        st = ucCall(uc, NativeAdrenoMethodWaitFence, &wait, nullptr);
+        if (st) { fail = st; goto done; }
+        __asm__ volatile("dsb sy" ::: "memory");
+        mismatch[pass] = GpuRenderFirstMismatch(tcpu, pass + 1);
+        fences[pass] = *reinterpret_cast<volatile uint32_t *>(fcpu + 4);
+        if (mismatch[pass] != GpuRenderBoBytes) {
+            stage = pass ? "pass1-pixels" : "pass0-pixels";
+            fail = kIOReturnError; goto done;
+        }
+    }
+    ok = true;
+done:
+    if (fmap) fmap->release();
+    if (fdesc) fdesc->release();
+    if (tmap) tmap->release();
+    if (tdesc) tdesc->release();
+    if (out && cap) {
+        snprintf(out, cap, "DRAW %s stage=%s st=%x mismatch=%x/%x fence=%x/%x bytes=%u",
+                 ok ? "ok" : "stopped", stage, (unsigned)fail, mismatch[0], mismatch[1],
+                 fences[0], fences[1], (unsigned)GpuRenderBoBytes);
+    }
+    return ok;
 }
 
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
