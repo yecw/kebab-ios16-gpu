@@ -2421,7 +2421,7 @@ bool importTest(IOService *svc) {
                 if (!nciFail) { nciFail = st ? st : kIOReturnError; nciStage = why; }
             };
             nbuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
-                static_cast<IOOptionBits>(kIODirectionInOut), nciBytes, 4096, UINT64_C(0xfffffffff000));
+                static_cast<IOOptionBits>(kIODirectionInOut), nciBytes, UINT64_C(0xfffffffff000));
             if (!nbuf) failNci("nci-alloc", kIOReturnNoMemory);
             else if (nbuf->prepare() != kIOReturnSuccess) failNci("nci-prepare", kIOReturnError);
             else nbufPrepared = true;
