@@ -1819,7 +1819,7 @@ bool importTest(IOService *svc) {
     bool freeTried = false, freeOk = false;
     const char *freeStage = "init";
     IOReturn freeFail = kIOReturnSuccess;
-    bool loopTried = false, loopOk = false;
+    bool loopTried = false, loopOk = true;
     const char *loopStage = "init";
     IOReturn loopFail = kIOReturnSuccess;
     unsigned loopIterations = 0;
