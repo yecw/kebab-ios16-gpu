@@ -1800,20 +1800,25 @@ bool importTest(IOService *svc) {
     char *row = native_gpu_rows[kRowHang];
     const size_t cap = sizeof native_gpu_rows[0];
     const uint32_t values[3] = {0x11223344u, 0x55667788u, 0x99aabbccu};
-    uint32_t got[3] = {};
+    uint32_t got[3] = {}, gotBig[3] = {};
     const char *stage = "init";
     IOReturn fail = kIOReturnSuccess;
     bool ok = false;
     bool prepared = false;
     IOBufferMemoryDescriptor *buf = nullptr;
     IOUserClient *uc = nullptr;
-    IOMemoryDescriptor *desc = nullptr;
-    IOMemoryMap *map = nullptr;
+    IOMemoryDescriptor *desc = nullptr, *bigDesc = nullptr;
+    IOMemoryMap *map = nullptr, *bigMap = nullptr;
+    bool bigTried = false, bigOk = false;
+    const char *bigStage = "init";
+    IOReturn bigFail = kIOReturnSuccess;
+    const char *importStage = "init";
+    IOReturn importFail = kIOReturnSuccess;
 
+    /* 64 KiB pageable kernel buffer: its 16 KiB CPU pages need not be contiguous, so
+     * importTask follows multiple segments and the VM maps multiple spans. */
     stage = "buffer";
-    buf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
-        static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
-        65536, UINT64_C(0xfffffffff000));
+    buf = IOBufferMemoryDescriptor::withCapacity(65536, kIODirectionInOut, false);
     if (!buf) { fail = kIOReturnNoMemory; goto done; }
     if (buf->prepare() != kIOReturnSuccess) { fail = kIOReturnError; goto done; }
     prepared = true;
@@ -1889,21 +1894,84 @@ bool importTest(IOService *svc) {
         got[1] = *reinterpret_cast<volatile uint32_t *>(cpu + 0x8000);
         got[2] = *reinterpret_cast<volatile uint32_t *>(cpu + 0xf000);
         ok = got[0] == values[0] && got[1] == values[1] && got[2] == values[2];
+        importStage = stage; importFail = fail;
+
+        /* 1 MiB system BO from allocateSystem: pageable, multi-span, mapped through
+         * the client's own kernel view and written at far offsets by the CP. */
+        bigTried = true;
+        bigStage = "big-alloc";
+        NativeAdrenoAbiBoAlloc bigAlloc{1048576, 12, 0};
+        NativeAdrenoAbiBoAllocReply big{};
+        st = ucCall(uc, NativeAdrenoMethodBoAlloc, &bigAlloc, &big);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-map";
+        NativeAdrenoAbiBoMap mb{big.handle, 0x20100000ULL, 3, 0, 2, 0};
+        NativeAdrenoAbiBoMapReply bmr{};
+        st = ucCall(uc, NativeAdrenoMethodBoMap, &mb, &bmr);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-cpumap";
+        NativeAdrenoAbiBoCpuMap cmb{big.handle};
+        NativeAdrenoAbiBoCpuMapReply crb{};
+        st = ucCall(uc, NativeAdrenoMethodBoCpuMap, &cmb, &crb);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-clientMemory";
+        IOOptionBits bopt = 0;
+        st = uc->clientMemoryForType(crb.token, &bopt, &bigDesc);
+        if (st || !bigDesc) { bigFail = st ? st : kIOReturnNoMemory; goto done; }
+        bigMap = bigDesc->createMappingInTask(kernel_task, 0, bopt);
+        if (!bigMap) { bigFail = kIOReturnNoMemory; goto done; }
+        bigStage = "big-build-ib";
+        for (unsigned i = 0; i < 3; ++i) {
+            if (AdrenoPM4Type7(0x3d, 3, &words[i * 4]) != AdrenoPM4Success) { bigFail = kIOReturnError; goto done; }
+            static const uint32_t bigOffsets[3] = {0x0u, 0x7f000u, 0xff000u};
+            words[i * 4 + 1] = uint32_t(0x20100000ULL + bigOffsets[i]);
+            words[i * 4 + 2] = 0;
+            words[i * 4 + 3] = values[i];
+        }
+        for (unsigned i = 0; i < 12; ++i) iw[i] = words[i];
+        __asm__ volatile("dsb sy" ::: "memory");
+        bigStage = "big-submit";
+        NativeAdrenoAbiSubmit bsub{};
+        bsub.buffer_count = 1;
+        bsub.buffers[0] = {ib.handle, 0x20010000ULL, 48};
+        NativeAdrenoAbiSubmitReply bsr{};
+        st = ucCall(uc, NativeAdrenoMethodSubmit, &bsub, &bsr);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-wait";
+        NativeAdrenoAbiWaitFence bwait{bsr.fence, 2000000000ULL};
+        st = ucCall(uc, NativeAdrenoMethodWaitFence, &bwait, nullptr);
+        if (st) { bigFail = st; goto done; }
+        bigStage = "big-readback";
+        uint8_t *bcpu = static_cast<uint8_t *>(bigMap->getVirtualAddress());
+        if (!bcpu) { bigFail = kIOReturnNoMemory; goto done; }
+        (void)NativeAdrenoMaintainOwnedPages(bcpu, 1048576, NativeAdrenoCleanInvalidate);
+        gotBig[0] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x0);
+        gotBig[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x7f000);
+        gotBig[2] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0xff000);
+        bigOk = gotBig[0] == values[0] && gotBig[1] == values[1] && gotBig[2] == values[2];
     }
 done:
+    if (bigMap) bigMap->release();
+    if (bigDesc) bigDesc->release();
     if (map) map->release();
     if (desc) desc->release();
     if (uc) { uc->clientClose(); uc->release(); }
     if (buf) { if (prepared) buf->complete(); buf->release(); }
-    snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x",
-             ok ? "ok" : "stopped", stage, (unsigned)fail, got[0], got[1], got[2]);
+    {
+        const char *istage = bigTried ? importStage : stage;
+        IOReturn ifail = bigTried ? importFail : fail;
+        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 stage=%s st=%x got=%08x %08x %08x",
+                 ok ? "ok" : "stopped", istage, (unsigned)ifail, got[0], got[1], got[2],
+                 bigTried ? (bigOk ? "ok" : "stopped") : "skipped", bigStage, (unsigned)bigFail,
+                 gotBig[0], gotBig[1], gotBig[2]);
+    }
     changed();
     {
-        char line[200];
+        char line[300];
         int n = snprintf(line, sizeof line, "GPUROW %s\n", row);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
-    return ok;
+    return ok && (!bigTried || bigOk);
 }
 
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
