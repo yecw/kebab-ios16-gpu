@@ -1819,6 +1819,10 @@ bool importTest(IOService *svc) {
     bool freeTried = false, freeOk = false;
     const char *freeStage = "init";
     IOReturn freeFail = kIOReturnSuccess;
+    bool loopTried = false, loopOk = false;
+    const char *loopStage = "init";
+    IOReturn loopFail = kIOReturnSuccess;
+    unsigned loopIterations = 0;
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2044,6 +2048,63 @@ bool importTest(IOService *svc) {
         fst = ucCall(uc, NativeAdrenoMethodBoFree, &fr, nullptr);
         if (fst) { freeFail = fst; goto done; }
         freeOk = true;
+
+        /* Resource churn: repeated alloc/map/CPU-map/view/unmap/free and
+         * import/map/free cycles at several 4K-multiple sizes. No GPU submits
+         * here, so this isolates BO/VM/import lifetime under reuse. */
+        loopTried = true;
+        for (unsigned it = 0; it < 8 && loopOk; ++it) {
+            static const uint32_t cycleSizes[4] = {4096u, 16384u, 20480u, 65536u};
+            const uint32_t bytes = cycleSizes[it % 4];
+            loopIterations = it + 1;
+            NativeAdrenoAbiBoAlloc ca{bytes, 12, 0};
+            NativeAdrenoAbiBoAllocReply cb{};
+            loopStage = "cycle-alloc";
+            IOReturn cst = ucCall(uc, NativeAdrenoMethodBoAlloc, &ca, &cb);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-map";
+            NativeAdrenoAbiBoMap cma{cb.handle, 0x20200000ULL, 3, 0, 2, 0};
+            NativeAdrenoAbiBoMapReply cmr{};
+            cst = ucCall(uc, NativeAdrenoMethodBoMap, &cma, &cmr);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-cpumap";
+            NativeAdrenoAbiBoCpuMap ccm{cb.handle};
+            NativeAdrenoAbiBoCpuMapReply ccr{};
+            cst = ucCall(uc, NativeAdrenoMethodBoCpuMap, &ccm, &ccr);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-view";
+            IOMemoryDescriptor *ldesc = nullptr;
+            IOOptionBits lopt = 0;
+            cst = uc->clientMemoryForType(ccr.token, &lopt, &ldesc);
+            if (cst || !ldesc) { loopFail = cst ? cst : kIOReturnNoMemory; break; }
+            IOMemoryMap *lmap = ldesc->createMappingInTask(kernel_task, 0, lopt);
+            if (!lmap) { ldesc->release(); loopFail = kIOReturnNoMemory; break; }
+            lmap->release();
+            ldesc->release();
+            loopStage = "cycle-cpuunmap";
+            NativeAdrenoAbiBoCpuUnmap cu{cb.handle, ccr.token, 0};
+            cst = ucCall(uc, NativeAdrenoMethodBoCpuUnmap, &cu, nullptr);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-free";
+            NativeAdrenoAbiBoFree cf{cb.handle};
+            cst = ucCall(uc, NativeAdrenoMethodBoFree, &cf, nullptr);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-import";
+            NativeAdrenoAbiBoImport ir{static_cast<uint64_t>(reinterpret_cast<uintptr_t>(buf->getBytesNoCopy())), 65536};
+            NativeAdrenoAbiBoAllocReply ibo{};
+            cst = ucCall(uc, NativeAdrenoMethodBoImport, &ir, &ibo);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-import-map";
+            NativeAdrenoAbiBoMap im{ibo.handle, 0x20210000ULL, 3, 0, 2, 0};
+            NativeAdrenoAbiBoMapReply imr{};
+            cst = ucCall(uc, NativeAdrenoMethodBoMap, &im, &imr);
+            if (cst) { loopFail = cst; break; }
+            loopStage = "cycle-import-free";
+            NativeAdrenoAbiBoFree iff{ibo.handle};
+            cst = ucCall(uc, NativeAdrenoMethodBoFree, &iff, nullptr);
+            if (cst) { loopFail = cst; break; }
+        }
+        loopOk = loopFail == kIOReturnSuccess;
     }
 done:
     if (fmap) fmap->release();
@@ -2072,7 +2133,13 @@ done:
         int n = snprintf(line, sizeof line, "GPUROW %s\n", row);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
-    return ok && (!bigTried || bigOk) && (!freeTried || freeOk);
+    if (loopTried) {
+        char line[160];
+        int n = snprintf(line, sizeof line, "GPUROW CYCLE %s iterations=%u stage=%s st=%x\n",
+                         loopOk ? "ok" : "stopped", loopIterations, loopStage, (unsigned)loopFail);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
+    return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk);
 }
 
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
