@@ -2321,7 +2321,9 @@ extern "C" void native_gpu_probe(void) {
              parsed ? 1 : 0, gMode);
     changed();
     if (gMode || !parsed || !mode) return;
-    gMode = mode > 12 ? 12 : mode;
+    /* Mode 13 is this 16K port's BoImport diagnostic; keep mode 12 as the original
+     * Metal stage and do not clamp the diagnostic back to 12. */
+    gMode = mode > 13 ? 13 : mode;
     // The row that says which mode the probe runs in is written after gpb_run(), and on
     // 2026-10-31 09:07 it said m7 for an image whose command line carries pipa-gpu=12. This row
     // records what was *parsed*, so the next boot separates "the argument differs" from "gMode
