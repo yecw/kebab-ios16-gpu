@@ -1800,7 +1800,8 @@ bool importTest(IOService *svc) {
     char *row = native_gpu_rows[kRowHang];
     const size_t cap = sizeof native_gpu_rows[0];
     const uint32_t values[3] = {0x11223344u, 0x55667788u, 0x99aabbccu};
-    uint32_t got[3] = {}, gotBig[3] = {};
+    uint32_t got[3] = {}, gotBig[4] = {};
+    const uint32_t bigExtra = 0xa5a5f00du;
     const char *stage = "init";
     IOReturn fail = kIOReturnSuccess;
     bool ok = false;
@@ -1944,14 +1945,23 @@ bool importTest(IOService *svc) {
             words[i * 4 + 3] = values[i];
         }
         for (unsigned i = 0; i < 12; ++i) iw[i] = words[i];
+        /* Second valid IB in the same BO at +0x100: one CP_MEM_WRITE of a fourth
+         * marker. buffers[] are all IBs (the CP chains them), not data references;
+         * this exercises the multi-IB path Turnip uses for large frames. */
+        {
+            uint32_t second[12] = {};
+            if (AdrenoPM4Type7(0x3d, 3, &second[0]) != AdrenoPM4Success) { bigFail = kIOReturnError; goto done; }
+            second[1] = uint32_t(0x20100000ULL + 0x40000u);
+            second[2] = 0;
+            second[3] = bigExtra;
+            for (unsigned i = 0; i < 12; ++i) iw[64 + i] = second[i];
+        }
         __asm__ volatile("dsb sy" ::: "memory");
         bigStage = "big-submit";
         memset(submit, 0, sizeof(*submit));
-        /* Submit the 1 MiB target as a second job buffer (Turnip submits every
-         * referenced BO)), so VM reference/cache publication covers it too. */
         submit->buffer_count = 2;
         submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
-        submit->buffers[1] = {big.handle, 0x20100000ULL, 1048576};
+        submit->buffers[1] = {ib.handle, 0x20010100ULL, 48};
         NativeAdrenoAbiSubmitReply bsr{};
         st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &bsr);
         if (st) { bigFail = st; goto done; }
@@ -1967,7 +1977,8 @@ bool importTest(IOService *svc) {
         gotBig[0] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x0);
         gotBig[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x7f000);
         gotBig[2] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0xff000);
-        bigOk = gotBig[0] == values[0] && gotBig[1] == values[1] && gotBig[2] == values[2];
+        gotBig[3] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x40000);
+        bigOk = gotBig[0] == values[0] && gotBig[1] == values[1] && gotBig[2] == values[2] && gotBig[3] == bigExtra;
     }
 done:
     if (bigMap) bigMap->release();
@@ -1980,10 +1991,10 @@ done:
     {
         const char *istage = bigTried ? importStage : stage;
         IOReturn ifail = bigTried ? importFail : fail;
-        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 buf=2 stage=%s st=%x got=%08x %08x %08x",
+        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 ibs=2 stage=%s st=%x got=%08x %08x %08x %08x",
                  ok ? "ok" : "stopped", istage, (unsigned)ifail, got[0], got[1], got[2],
                  bigTried ? (bigOk ? "ok" : "stopped") : "skipped", bigStage, (unsigned)bigFail,
-                 gotBig[0], gotBig[1], gotBig[2]);
+                 gotBig[0], gotBig[1], gotBig[2], gotBig[3]);
     }
     changed();
     {
