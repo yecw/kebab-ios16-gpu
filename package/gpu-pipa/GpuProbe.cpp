@@ -1823,6 +1823,10 @@ bool importTest(IOService *svc) {
     const char *loopStage = "init";
     IOReturn loopFail = kIOReturnSuccess;
     unsigned loopIterations = 0;
+    bool asyncTried = false, asyncOk = false;
+    const char *asyncStage = "init";
+    IOReturn asyncFail = kIOReturnSuccess;
+    uint32_t asyncGot[2] = {};
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2105,6 +2109,46 @@ bool importTest(IOService *svc) {
             if (cst) { loopFail = cst; break; }
         }
         loopOk = loopFail == kIOReturnSuccess;
+
+        /* Two outstanding submissions with an explicit wait_fence chain: job 1
+         * writes 0x11111111, job 2 waits on job1's fence then writes 0x22222222.
+         * This is the Turnip-style queue ordering (no blocking wait between jobs). */
+        asyncTried = true;
+        asyncStage = "async-ib";
+        {
+            uint32_t aib1[4] = {}, aib2[4] = {};
+            if (AdrenoPM4Type7(0x3d, 3, &aib1[0]) != AdrenoPM4Success ||
+                AdrenoPM4Type7(0x3d, 3, &aib2[0]) != AdrenoPM4Success) {
+                asyncFail = kIOReturnError; goto done;
+            }
+            aib1[1] = uint32_t(0x20100000ULL + 0x80000u); aib1[2] = 0; aib1[3] = 0x11111111u;
+            aib2[1] = uint32_t(0x20100000ULL + 0x80004u); aib2[2] = 0; aib2[3] = 0x22222222u;
+            for (unsigned i = 0; i < 4; ++i) { iw[i] = aib1[i]; iw[64 + i] = aib2[i]; }
+            __asm__ volatile("dsb sy" ::: "memory");
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {ib.handle, 0x20010000ULL, 16};
+            NativeAdrenoAbiSubmitReply ar1{};
+            IOReturn ast = ucCall(uc, NativeAdrenoMethodSubmit, submit, &ar1);
+            if (ast) { asyncFail = ast; goto done; }
+            asyncStage = "async-ib2";
+            memset(submit, 0, sizeof(*submit));
+            submit->buffer_count = 1;
+            submit->buffers[0] = {ib.handle, 0x20010100ULL, 16};
+            submit->wait_fence = ar1.fence;
+            submit->wait_timeout_ns = 2000000000ULL;
+            NativeAdrenoAbiSubmitReply ar2{};
+            ast = ucCall(uc, NativeAdrenoMethodSubmit, submit, &ar2);
+            if (ast) { asyncFail = ast; goto done; }
+            asyncStage = "async-wait";
+            NativeAdrenoAbiWaitFence aw{ar2.fence, 2000000000ULL};
+            ast = ucCall(uc, NativeAdrenoMethodWaitFence, &aw, nullptr);
+            if (ast) { asyncFail = ast; goto done; }
+            asyncStage = "async-readback";
+            asyncGot[0] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x80000);
+            asyncGot[1] = *reinterpret_cast<volatile uint32_t *>(bcpu + 0x80004);
+            asyncOk = asyncGot[0] == 0x11111111u && asyncGot[1] == 0x22222222u;
+        }
     }
 done:
     if (fmap) fmap->release();
@@ -2139,7 +2183,13 @@ done:
                          loopOk ? "ok" : "stopped", loopIterations, loopStage, (unsigned)loopFail);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
-    return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk);
+    if (asyncTried) {
+        char line[160];
+        int n = snprintf(line, sizeof line, "GPUROW ASYNC %s stage=%s st=%x got=%08x %08x\n",
+                         asyncOk ? "ok" : "stopped", asyncStage, (unsigned)asyncFail, asyncGot[0], asyncGot[1]);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
+    return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) && (!asyncTried || asyncOk);
 }
 
 // Mode 12: the staged AGXAccelerator for the original Metal discovery (sheng publishMetal, UniXNU-tb128fu naMetal). The plugin
