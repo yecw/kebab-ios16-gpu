@@ -1947,8 +1947,11 @@ bool importTest(IOService *svc) {
         __asm__ volatile("dsb sy" ::: "memory");
         bigStage = "big-submit";
         memset(submit, 0, sizeof(*submit));
-        submit->buffer_count = 1;
+        /* Submit the 1 MiB target as a second job buffer (Turnip submits every
+         * referenced BO)), so VM reference/cache publication covers it too. */
+        submit->buffer_count = 2;
         submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
+        submit->buffers[1] = {big.handle, 0x20100000ULL, 1048576};
         NativeAdrenoAbiSubmitReply bsr{};
         st = ucCall(uc, NativeAdrenoMethodSubmit, submit, &bsr);
         if (st) { bigFail = st; goto done; }
@@ -1977,7 +1980,7 @@ done:
     {
         const char *istage = bigTried ? importStage : stage;
         IOReturn ifail = bigTried ? importFail : fail;
-        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 stage=%s st=%x got=%08x %08x %08x",
+        snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x | BIG %s size=1048576 buf=2 stage=%s st=%x got=%08x %08x %08x",
                  ok ? "ok" : "stopped", istage, (unsigned)ifail, got[0], got[1], got[2],
                  bigTried ? (bigOk ? "ok" : "stopped") : "skipped", bigStage, (unsigned)bigFail,
                  gotBig[0], gotBig[1], gotBig[2]);
