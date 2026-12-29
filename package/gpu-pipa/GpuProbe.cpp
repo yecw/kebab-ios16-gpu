@@ -1901,6 +1901,10 @@ bool importTest(IOService *svc) {
     const char *negStage = "init";
     IOReturn negFail = kIOReturnSuccess;
     unsigned negChecks = 0;
+    bool hugeTried = false, hugeOk = false;
+    const char *hugeStage = "init";
+    IOReturn hugeFail = kIOReturnSuccess;
+    uint32_t hugeGot[3] = {};
 
     /* 64 KiB wired kernel buffer. BoImport's caller is a user task in production;
      * this probe imports the kernel_task buffer that withAddressRange can pin.
@@ -2285,6 +2289,110 @@ bool importTest(IOService *svc) {
             queueOk = queueGot[0] == 0x33333333u && queueGot[1] == 0x44444444u;
         }
 
+        /* 64 MiB multi-span system BO: the Metal runtime's memory-pool block
+         * size (NativeAdrenoGpuContext.h comment). Allocate, map in the kernel
+         * window at 0x30000000, write three markers via CP at offsets 0,
+         * 32 MiB and 64 MiB-4, read back, then explicit unmap/free. */
+        hugeTried = true;
+        {
+            const uint32_t hugeBytes = 64u << 20;
+            const uint64_t hugeIova = 0x30000000ULL;
+            NativeAdrenoAbiBoAlloc ha{hugeBytes, 12, 0};
+            NativeAdrenoAbiBoAllocReply hb{};
+            NativeAdrenoAbiBoCpuMapReply hcr{};
+            IOMemoryDescriptor *hdesc = nullptr;
+            IOMemoryMap *hmap = nullptr;
+            bool hMapped = false, hCpuMapped = false;
+            IOReturn hst = kIOReturnSuccess;
+            static const uint32_t hv[3] = {0x64646401u, 0x64646402u, 0x64646403u};
+            static const uint32_t ho[3] = {0u, 32u << 20, (64u << 20) - 4u};
+
+            hugeStage = "alloc";
+            hst = ucCall(uc, NativeAdrenoMethodBoAlloc, &ha, &hb);
+            if (hst) hugeFail = hst;
+            if (!hugeFail) {
+                hugeStage = "map";
+                NativeAdrenoAbiBoMap hm{hb.handle, hugeIova, 3, 0, 2, 0};
+                NativeAdrenoAbiBoMapReply hmr{};
+                hst = ucCall(uc, NativeAdrenoMethodBoMap, &hm, &hmr);
+                if (hst) hugeFail = hst; else hMapped = true;
+            }
+            if (!hugeFail) {
+                hugeStage = "cpumap";
+                NativeAdrenoAbiBoCpuMap hcm{hb.handle};
+                hst = ucCall(uc, NativeAdrenoMethodBoCpuMap, &hcm, &hcr);
+                if (hst) hugeFail = hst; else hCpuMapped = true;
+            }
+            if (!hugeFail) {
+                hugeStage = "clientMemory";
+                IOOptionBits hopt = 0;
+                hst = uc->clientMemoryForType(hcr.token, &hopt, &hdesc);
+                if (hst || !hdesc) hugeFail = hst ? hst : kIOReturnNoMemory;
+            }
+            if (!hugeFail) {
+                hugeStage = "mapping";
+                hmap = hdesc->createMappingInTask(kernel_task, 0, 0);
+                if (!hmap) hugeFail = kIOReturnNoMemory;
+            }
+            if (!hugeFail) {
+                hugeStage = "build-ib";
+                uint8_t *hcpu = reinterpret_cast<uint8_t *>(hmap->getVirtualAddress());
+                if (!hcpu) hugeFail = kIOReturnNoMemory;
+                uint32_t hw[12] = {};
+                for (unsigned i = 0; i < 3 && !hugeFail; ++i) {
+                    if (AdrenoPM4Type7(0x3d, 3, &hw[i * 4]) != AdrenoPM4Success) {
+                        hugeFail = kIOReturnError; break;
+                    }
+                    hw[i * 4 + 1] = uint32_t(hugeIova + ho[i]);
+                    hw[i * 4 + 2] = uint32_t((hugeIova + ho[i]) >> 32);
+                    hw[i * 4 + 3] = hv[i];
+                }
+                if (!hugeFail) {
+                    for (unsigned i = 0; i < 12; ++i) iw[i] = hw[i];
+                    __asm__ volatile("dsb sy" ::: "memory");
+                    memset(submit, 0, sizeof(*submit));
+                    submit->buffer_count = 1;
+                    submit->buffers[0] = {ib.handle, 0x20010000ULL, 48};
+                    submit->queue = 0;
+                    NativeAdrenoAbiSubmitReply hr{};
+                    hugeStage = "submit";
+                    hst = ucCall(uc, NativeAdrenoMethodSubmit, submit, &hr);
+                    if (hst) hugeFail = hst;
+                    if (!hugeFail) {
+                        NativeAdrenoAbiWaitFence hwait{hr.fence, 2000000000ULL};
+                        hugeStage = "wait";
+                        hst = ucCall(uc, NativeAdrenoMethodWaitFence, &hwait, nullptr);
+                        if (hst) hugeFail = hst;
+                    }
+                    if (!hugeFail) {
+                        hugeStage = "readback";
+                        __asm__ volatile("dsb sy" ::: "memory");
+                        hugeGot[0] = *reinterpret_cast<volatile uint32_t *>(hcpu + 0);
+                        hugeGot[1] = *reinterpret_cast<volatile uint32_t *>(hcpu + (32u << 20));
+                        hugeGot[2] = *reinterpret_cast<volatile uint32_t *>(hcpu + ((64u << 20) - 4u));
+                        if (hugeGot[0] != hv[0] || hugeGot[1] != hv[1] || hugeGot[2] != hv[2])
+                            hugeFail = kIOReturnError;
+                    }
+                }
+            }
+            if (hmap) hmap->release();
+            if (hdesc) hdesc->release();
+            if (hCpuMapped) {
+                hugeStage = "cpuunmap";
+                NativeAdrenoAbiBoCpuUnmap hcu{hb.handle, hcr.token, 0};
+                hst = ucCall(uc, NativeAdrenoMethodBoCpuUnmap, &hcu, nullptr);
+                if (hst && !hugeFail) hugeFail = hst;
+            }
+            if (hb.handle) {
+                hugeStage = "free";
+                NativeAdrenoAbiBoFree hf{hb.handle};
+                hst = ucCall(uc, NativeAdrenoMethodBoFree, &hf, nullptr);
+                if (hst && !hugeFail) hugeFail = hst;
+            }
+            (void)hMapped;
+            hugeOk = hugeFail == kIOReturnSuccess;
+        }
+
         /* Remaining client ABI methods used by the native client: timestamp,
          * status, BO metadata and GPU priority, plus two invalid requests that
          * must be rejected without touching the GPU. */
@@ -2423,6 +2531,10 @@ done:
         }
         if (negTried && used + 40 < cap) {
             snprintf(row + used, cap - used, " | NEG %s c=%u", negOk ? "ok" : "stopped", negChecks);
+            used = strlen(row);
+        }
+        if (hugeTried && used + 16 < cap) {
+            snprintf(row + used, cap - used, " | HUGE %s", hugeOk ? "ok" : "bad");
         }
     }
     changed();
@@ -2450,6 +2562,14 @@ done:
                          queueGot[0], queueGot[1], queueStage, (unsigned)queueFail);
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
+    if (hugeTried) {
+        char line[200];
+        int n = snprintf(line, sizeof line,
+            "GPUROW HUGE %s stage=%s st=%x got=%08x %08x %08x bytes=%u\n",
+            hugeOk ? "ok" : "stopped", hugeStage, (unsigned)hugeFail,
+            hugeGot[0], hugeGot[1], hugeGot[2], 64u << 20);
+        if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
+    }
     if (uapiTried) {
         char line[200];
         int n = snprintf(line, sizeof line,
@@ -2471,8 +2591,8 @@ done:
         if (&qcom_usb_debug_write && n > 0) qcom_usb_debug_write(line, (size_t)n);
     }
     return ok && (!bigTried || bigOk) && (!freeTried || freeOk) && (!loopTried || loopOk) &&
-           (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!uapiTried || uapiOk) &&
-           (!negTried || negOk) && (!drawTried || drawOk);
+           (!asyncTried || asyncOk) && (!queueTried || queueOk) && (!hugeTried || hugeOk) &&
+           (!uapiTried || uapiOk) && (!negTried || negOk) && (!drawTried || drawOk);
 }
 
 
