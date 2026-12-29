@@ -26,12 +26,15 @@ extern "C" size_t qcom_usb_debug_write(const void *data, size_t len)
 extern "C" IOReturn native_gop_handoff_call(uint32_t op, task_t task,
     const void *in, size_t inSize, void *out, size_t outSize)
 {
-    (void)op; (void)task; (void)in; (void)inSize; (void)out; (void)outSize;
+    printf("KEBAB GOP HANDOFF: call op=%u task=%p in=%zu out=%zu -> unsupported\n",
+        (unsigned)op, (void *)task, inSize, outSize);
+    (void)in; (void)out;
     return kIOReturnUnsupported;
 }
 
 extern "C" IOMemoryDescriptor *native_gop_handoff_memory(void)
 {
+    printf("KEBAB GOP HANDOFF: memory -> null\n");
     return nullptr;
 }
 
