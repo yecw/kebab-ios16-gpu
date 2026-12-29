@@ -1363,6 +1363,70 @@ bool zapLoad() {
     z[0] = 7;   // TrustZone authenticated the zap shader
     return true;
 }
+// Mode 14 diagnostic: parse the exact kebab reference-0609 ZAP bundle and run
+// the loader's read-only preconditions without any PAS/SCM call or write to the
+// reserved image region. Reference: GFander 0609 pinned the same 6860-byte
+// metadata + 1676-byte load inputs; this only proves the reconstructed ELF
+// wrapper, segment layout and region placement before a later qualified run.
+bool zapPreflight() {
+    const uint8_t *fw = native_gpu_zap_firmware;
+    const uint64_t size = native_gpu_zap_firmware_size;
+    auto fail = [&](const char *why, int code) {
+        printf("KEBAB ZAP PREFLIGHT: FAIL %s code=%d size=%u vm=%llx..%llx\n", why, code,
+            (unsigned)size, (unsigned long long)vm_first_phys, (unsigned long long)vm_last_phys);
+        return false;
+    };
+    if (!&native_gpu_zap_firmware || !&native_gpu_zap_firmware_size || !fw || size < 52 ||
+        fw[0] != 0x7f || fw[1] != 'E' || fw[2] != 'L' || fw[3] != 'F' || fw[4] != 1)
+        return fail("elf", -1);
+    const uint32_t phoff = le32(fw + 28);
+    const unsigned phent = le16(fw + 42), phnum = le16(fw + 44);
+    if (phent != 32 || phnum < 2 || phnum > 16 || phoff + uint64_t(phnum) * 32 > size)
+        return fail("phdr", -2);
+    auto ph = [&](unsigned i, unsigned field) {return le32(fw + phoff + i * 32 + field * 4);};
+    if (ph(0, 0) == 1) return fail("ph0", -3);
+    unsigned hash = 0;
+    for (unsigned i = 1; i < phnum && !hash; ++i) if (((ph(i, 6) >> 24) & 7) == 2) hash = i;
+    if (!hash) return fail("hash", -4);
+    uint64_t lo = ~0ull, hi = 0, loadBytes = 0;
+    bool relocate = false;
+    for (unsigned i = 0; i < phnum; ++i) {
+        if (ph(i, 0) != 1 || ((ph(i, 6) >> 24) & 7) == 2 || !ph(i, 5)) continue;
+        loadBytes += ph(i, 5);
+        if (ph(i, 6) & (1u << 27)) relocate = true;
+        lo = lo < ph(i, 3) ? lo : ph(i, 3);
+        const uint64_t end = (uint64_t(ph(i, 3)) + ph(i, 5) + 0xfff) & ~0xfffull;
+        hi = hi > end ? hi : end;
+    }
+    if (lo >= hi || hi - lo > kZapBytes) return fail("span", -5);
+    const uint64_t ehdr = ph(0, 4), hashBytes = ph(hash, 4), hashOff = ph(hash, 1);
+    if (ehdr > size || hashOff + hashBytes > size || ehdr + hashBytes > 0x4000)
+        return fail("meta-range", -6);
+    const bool in_xnu = (kZapPhys + kZapBytes > vm_first_phys && kZapPhys < vm_last_phys);
+    if (in_xnu) return fail("region-in-xnu-dram", -20);
+    const size_t metaBytes = size_t((ehdr + hashBytes + 0xfff) & ~0xfffull);
+    IOBufferMemoryDescriptor *meta = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
+        kernel_task, static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
+        metaBytes, 0xFFFFFFF000ULL);
+    if (!meta) return fail("meta-alloc", -7);
+    if (meta->prepare() != kIOReturnSuccess) { meta->release(); return fail("meta-prepare", -7); }
+    bool metaOk = false;
+    uint8_t *dst = static_cast<uint8_t *>(meta->getBytesNoCopy());
+    if (dst) {
+        for (uint64_t i = 0; i < ehdr; ++i) dst[i] = fw[i];
+        for (uint64_t i = 0; i < hashBytes; ++i) dst[ehdr + i] = fw[hashOff + i];
+        cleanToPoc(dst, metaBytes);
+        metaOk = true;
+    }
+    meta->complete();
+    meta->release();
+    if (!metaOk) return fail("meta-copy", -8);
+    printf("KEBAB ZAP PREFLIGHT: ok size=%u phdrs=%u hash=%u load=%llx span=%llx reloc=%u meta=%zx region=outside phys=%llx bytes=%llx vm=%llx..%llx\n",
+        (unsigned)size, phnum, hash, (unsigned long long)loadBytes, (unsigned long long)(hi - lo),
+        relocate ? 1u : 0u, metaBytes, (unsigned long long)kZapPhys, (unsigned long long)kZapBytes,
+        (unsigned long long)vm_first_phys, (unsigned long long)vm_last_phys);
+    return true;
+}
 // The zap shader, then CP_SET_SECURE_MODE(0) through the ring (hw_init after a6xx_zap_shader_init).
 bool leaveSecure() {
     /* No PAS sequence by default: the bootloader has already loaded and authenticated the a650 zap
@@ -1383,6 +1447,7 @@ bool leaveSecure() {
     unsigned zap = 0, mode = 0;
     PE_parse_boot_argn("pipa-gpu-zap", &zap, sizeof zap);
     PE_parse_boot_argn("pipa-gpu-nozap", &mode, sizeof mode);
+    if (gMode >= 14) (void)zapPreflight();
     if (zap) {
         if (!zapLoad()) return false;
     } else if (mode == 2) {
@@ -1748,15 +1813,15 @@ bool importTest(IOService *svc) {
     stage = "buffer";
     buf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
         static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
-        4096, UINT64_C(0xfffffffff000));
+        65536, UINT64_C(0xfffffffff000));
     if (!buf) { fail = kIOReturnNoMemory; goto done; }
     if (buf->prepare() != kIOReturnSuccess) { fail = kIOReturnError; goto done; }
     prepared = true;
     {
         uint8_t *cpu = static_cast<uint8_t *>(buf->getBytesNoCopy());
         if (!cpu) { stage = "buffer-map"; fail = kIOReturnNoMemory; goto done; }
-        memset(cpu, 0, 4096);
-        (void)NativeAdrenoMaintainOwnedPages(cpu, 4096, NativeAdrenoClean);
+        memset(cpu, 0, 65536);
+        (void)NativeAdrenoMaintainOwnedPages(cpu, 65536, NativeAdrenoClean);
     }
     if (!svc) { stage = "service"; fail = kIOReturnNotReady; goto done; }
     stage = "client";
@@ -1770,7 +1835,7 @@ bool importTest(IOService *svc) {
         IOReturn st = ucCall(uc, NativeAdrenoMethodBoAlloc, &alloc, &ib);
         if (st) { fail = st; goto done; }
         stage = "BoImport";
-        NativeAdrenoAbiBoImport req{static_cast<uint64_t>(reinterpret_cast<uintptr_t>(buf->getBytesNoCopy())), 4096};
+        NativeAdrenoAbiBoImport req{static_cast<uint64_t>(reinterpret_cast<uintptr_t>(buf->getBytesNoCopy())), 65536};
         NativeAdrenoAbiBoAllocReply imp{};
         st = ucCall(uc, NativeAdrenoMethodBoImport, &req, &imp);
         if (st) { fail = st; goto done; }
@@ -1797,7 +1862,8 @@ bool importTest(IOService *svc) {
         uint32_t words[12] = {};
         for (unsigned i = 0; i < 3; ++i) {
             if (AdrenoPM4Type7(0x3d, 3, &words[i * 4]) != AdrenoPM4Success) { fail = kIOReturnError; goto done; }
-            words[i * 4 + 1] = uint32_t(0x20011000ULL + i * 4);
+            static const uint32_t offsets[3] = {0x0u, 0x8000u, 0xf000u};
+            words[i * 4 + 1] = uint32_t(0x20011000ULL + offsets[i]);
             words[i * 4 + 2] = 0;
             words[i * 4 + 3] = values[i];
         }
@@ -1818,10 +1884,10 @@ bool importTest(IOService *svc) {
         if (st) { fail = st; goto done; }
         stage = "readback";
         uint8_t *cpu = static_cast<uint8_t *>(buf->getBytesNoCopy());
-        (void)NativeAdrenoMaintainOwnedPages(cpu, 4096, NativeAdrenoCleanInvalidate);
-        got[0] = *reinterpret_cast<volatile uint32_t *>(cpu + 0);
-        got[1] = *reinterpret_cast<volatile uint32_t *>(cpu + 4);
-        got[2] = *reinterpret_cast<volatile uint32_t *>(cpu + 8);
+        (void)NativeAdrenoMaintainOwnedPages(cpu, 65536, NativeAdrenoCleanInvalidate);
+        got[0] = *reinterpret_cast<volatile uint32_t *>(cpu + 0x0);
+        got[1] = *reinterpret_cast<volatile uint32_t *>(cpu + 0x8000);
+        got[2] = *reinterpret_cast<volatile uint32_t *>(cpu + 0xf000);
         ok = got[0] == values[0] && got[1] == values[1] && got[2] == values[2];
     }
 done:
@@ -1829,7 +1895,7 @@ done:
     if (desc) desc->release();
     if (uc) { uc->clientClose(); uc->release(); }
     if (buf) { if (prepared) buf->complete(); buf->release(); }
-    snprintf(row, cap, "IMPORT %s stage=%s st=%x got=%08x %08x %08x",
+    snprintf(row, cap, "IMPORT %s size=65536 stage=%s st=%x got=%08x %08x %08x",
              ok ? "ok" : "stopped", stage, (unsigned)fail, got[0], got[1], got[2]);
     changed();
     {
@@ -2321,9 +2387,10 @@ extern "C" void native_gpu_probe(void) {
              parsed ? 1 : 0, gMode);
     changed();
     if (gMode || !parsed || !mode) return;
-    /* Mode 13 is this 16K port's BoImport diagnostic; keep mode 12 as the original
-     * Metal stage and do not clamp the diagnostic back to 12. */
-    gMode = mode > 13 ? 13 : mode;
+    /* Mode 13 is this 16K port's BoImport diagnostic, mode 14 adds the ZAP
+     * preflight; keep mode 12 as the original Metal stage and do not clamp
+     * either diagnostic back to 12. */
+    gMode = mode > 14 ? 14 : mode;
     // The row that says which mode the probe runs in is written after gpb_run(), and on
     // 2026-10-31 09:07 it said m7 for an image whose command line carries pipa-gpu=12. This row
     // records what was *parsed*, so the next boot separates "the argument differs" from "gMode
