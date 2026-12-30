@@ -126,10 +126,10 @@ paths = ["patches/xnu-8796-kebab/*touch*", "patches/xnu-8796-kebab/061[2-4]-*", 
 inputs = ["S3908、GPIO7、PON、IOHIDFamily"]
 configuration = ["预链接根包含 IOHIDFamily 与 IOHIDEventDriver。"]
 procedure = ["核对 HID 依赖和 0612 至 0614，后续验证真实按键与触摸事件。"]
-findings = ["17 份维护 ADT 的 GENI 匹配和资源窗口符合编译树，HID 掩码为 3。IOHIDEventDriver 是无可执行代码的组件。全画布和边缘触控主机测试通过。"]
+findings = ["17 份维护 ADT 的 GENI 匹配和资源窗口符合编译树，HID 掩码为 3。IOHIDEventDriver 是无可执行代码的组件。全画布和边缘触控主机测试通过。", "音量 HUD 计划见 docs/VOLUME-HUD-PLAN.md。当前按下音量键不显示音量进度条；历史 HID 收据不等于 GUI 消费。"]
 completion = ["触摸坐标、按键及唤醒在实际界面可观察。"]
-limits = ["只读启动未启用触控电源写入。供电失败会在 GENI 映射前返回，资源拒绝日志不足以判定 ADT 有误。"]
-next_action = ["将实际界面反应与 HID 事件逐项对应。"]
+limits = ["只读启动未启用触控电源写入。供电失败会在 GENI 映射前返回，资源拒绝日志不足以判定 ADT 有误。", "音量进度条尚未在当前界面验收。HID 送达或进程存活不算 HUD 完成。"]
+next_action = ["将实际界面反应与 HID 事件逐项对应。", "按 docs/VOLUME-HUD-PLAN.md 先复验当前 boot_b 的音量键 HID，再验证原版进度条。"]
 [[area.evidence]]
 kind = "source"
 reference = "patches/xnu-8796-kebab/0119-kebab-touch-s3908.patch"
@@ -189,10 +189,10 @@ paths = ["README.md", "patches/xnu-8796-kebab/*audio*"]
 inputs = ["KB2000 音频硬件和路由"]
 configuration = ["当前组件清单未选择音频驱动。"]
 procedure = ["核查板级编解码器和音频路由。"]
-findings = ["现有记录未验收音频。"]
+findings = ["现有记录未验收音频。", "音量 HUD 可与完整播放分开规划，但可见原版进度条是否依赖音量控制会话尚未证实。"]
 completion = ["通过实机播放与录音验证。"]
-limits = ["内核构建不覆盖音频功能。"]
-next_action = ["寻找同硬件与供体版本的参考实现。"]
+limits = ["内核构建不覆盖音频功能。", "无音频播放验收，也无音量 HUD 验收。"]
+next_action = ["寻找同硬件与供体版本的参考实现。", "音量 HUD 路径见 docs/VOLUME-HUD-PLAN.md；完整播放仍单独验收。"]
 [[area.evidence]]
 kind = "source"
 reference = "docs/16K-BRING-UP-20261203.md"

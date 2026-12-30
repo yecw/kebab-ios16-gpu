@@ -1,3 +1,7 @@
+## 2026-12-30 · 音量 HUD 计划（未资格化）
+
+已写入 [VOLUME-HUD-PLAN.md](VOLUME-HUD-PLAN.md)。当前观察：按下音量键不显示音量进度条。音量 HUD 未资格化。历史 0429/0430 只记录音量键进入原版 HID，原文保持不变，不等于 GUI 消费，也不等于当前 16K / orig-display 已显示进度条。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的
