@@ -21,7 +21,6 @@ LEGACY_VPTR = 0xfffffff006def8e0
 # 20H392 original IOMobileFramebufferLegacy ABI (338 slots, 0x1660 bytes).
 #   request: surfaces=+2184, next=+2408, prev=+2416
 PURE_20H392 = {211, 212, 242, 243, 292, 293, 321, 322, 329}
-SLIDE = -0x1000000
 
 abi_hdr = '''// SPDX-License-Identifier: BSD-2-Clause-Patent
 // Generated ABI header for Apple iOS 16.7.16 (20H392) IOMobileFramebufferLegacy (338 slots, 0x1660 bytes)

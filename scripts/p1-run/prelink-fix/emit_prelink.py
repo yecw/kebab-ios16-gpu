@@ -25,6 +25,8 @@ MATH_LITERAL_POOLS = (
     ('0000c1c00000807fff799f501344d33f', 1088, '22b9e038ad1cbdef1265a71f9213354287637a561eaa52f9ec25f90d10bd0a7c'),
     ('0000c1c00000807f0000000084aec68f', 212, '43ef8598a507444b21d8a2abbe4065554baaa3b6a29dbe390465cc0ba0dfbe28'),
     ('9b1a86a049faa8bd053f4e7b9dee213e', 56, 'e874aeba59eebdebdf68d18b1196d1ca6aeee12b110985a856f8fe404e0c76ee'),
+    # 20H392 Libm inline constant pool (perseus-ios16-port external/patches/unixnu-XnuPrelink.patch).
+    ('0414406d0408641e', 1280, '981baea61f62b6e919fbb69e228d3953d79c159b64b0d9a7582c5d0698c056f0'),
 )
 COALESCED = {'__PRELINK_TEXT': '__TEXT', '__PLK_TEXT_EXEC': '__TEXT_EXEC',
              '__PLK_DATA_CONST': '__DATA_CONST', '__PRELINK_DATA': '__DATA'}
