@@ -48,8 +48,12 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
 - **显示收尾**：扩展帧扫描确认 SpringBoard 全屏 UI；处理 logical 1125×2436 与物理
   1080×2400 差异；恢复 native backlight/BrightnessControl（`KebabFramebuffer` 停用后
   `kebab_native_backlight_start()`/`bind()` 未调用）。
+- **原版 IOSurface 收口**：计划与本批源码补丁见
+  [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。`0625`–`0627` 停止发布
+  内置 `KebabSurfaceRoot`、拒绝把内置 surface ID 当 compositor 抓帧，并把自测改到原版
+  根。这不是实机资格；内置表面对象仍编译，GPU 导入与 scaler 仍未做。
 - **清理**：删除临时 paniclog 补丁 `0699-temp-paniclog-usb.patch`、bridge status/frame
-  探针；评估停用仍注册但未使用的内置 `KebabSurfaceRoot`，确保“整套替换”边界清晰。
+  探针。
 - **验收**：三卷 userdata、Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog 复核；
   更新 `PLAN-METAL-16K` 与交接文档。用户要求“先做完再提交”，收尾前不要提交半成品。
 
