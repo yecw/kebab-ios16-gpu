@@ -56,6 +56,7 @@ extern "C" boolean_t kebab_parse_boot_argn(const char *key, void *ptr, int maxle
 
 // GopFramebuffer board observation hooks. Logs are bounded; CPU presentation
 // is used (no GPU handoff / DPU scanout yet).
+extern "C" {
 __attribute__((noreturn)) void native_legacy_backend_guard(unsigned slot, void *obj, void *caller)
 {
     panic("KebabGopDisplay: unimplemented IOMobileFramebufferLegacy leaf slot %u obj=%p caller=%p", slot, obj, caller);
@@ -133,6 +134,7 @@ bool native_gpu_trace_enabled(void) { return false; }
 void native_gpu_trace_record(uint32_t, uint64_t, uint64_t, uint64_t, uint64_t) {}
 uint32_t native_ufs_dpu_map(unsigned, const uint64_t *, unsigned) { return 0; }
 volatile uint32_t native_ufs_dpu_state = 0;
+}
 
 static void kebab_gop_start_thread(void *, wait_result_t)
 {
