@@ -47,6 +47,12 @@ roots = [
   "com.apple.IOTextEncryptionFamily",
   "com.apple.iokit.IOHIDFamily",
   "com.apple.iokit.IOHIDEventDriver",
+  # Original display-stack migration step 1: original IOSurface root plus the
+  # Metal/IOAccelerator discovery family. Built-in surface classes are renamed
+  # by 0621 to avoid duplicate-class panics; IOMobileGraphicsFamily stays out
+  # until the framebuffer path moves to the original family.
+  "com.apple.iokit.IOSurface",
+  "com.apple.iokit.IOGPUFamily",
 ]
 extra_args = ["--relocation-profile", "scripts/data/fairplay-relocation-profile-20H392.json"]
 

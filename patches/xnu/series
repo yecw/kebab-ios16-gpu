@@ -472,6 +472,10 @@ device:patches/xnu-8796-kebab/0614-kebab-restore-pon-chnl-after-gpio7-repair.pat
 device:patches/xnu-8796-kebab/0615-kebab-three-volume-empty-data-format.patch
 device:patches/xnu-8796-kebab/0619-kebab-pipa-gpu-probe.patch
 device:patches/xnu-8796-kebab/0620-kebab-pipa-gpu-irq.patch
+# Original display-stack migration: rename the in-tree surface class names so the
+# original 20H392 IOSurface/IOGPUFamily classes can be prelinked without a
+# duplicate-class panic (built-in service keeps the IOCoreSurfaceRoot name).
+device:patches/xnu-8796-kebab/0621-kebab-orig-display-rename-builtin-surface-classes.patch
 
 # Xcode 16 host compatibility, after all board patches.
 device:scripts/xnu-16k-compat/0001-iig-kernel-content.patch
