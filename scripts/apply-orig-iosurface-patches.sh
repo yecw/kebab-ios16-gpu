@@ -28,6 +28,7 @@ patches=(
 	"$repo/patches/xnu-8796-kebab/0632-kebab-orig-iosurface-selftest-open-close-only.patch"
 	"$repo/patches/xnu-8796-kebab/0633-kebab-orig-display-capture-gop-source2.patch"
 	"$repo/patches/xnu-8796-kebab/0634-kebab-orig-display-use-nld-vblank-snapshot.patch"
+	"$repo/patches/xnu-8796-kebab/0635-kebab-orig-display-backlight-applearmbacklight-identity.patch"
 )
 
 for patch in "${patches[@]}"; do

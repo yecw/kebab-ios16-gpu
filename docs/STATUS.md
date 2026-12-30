@@ -9,8 +9,10 @@
   `nonblack=2591997 bbox=0,0-1079,2399`，随后 CA blank 帧使空闲 GOP 为空。
 - `0634` + 硬件 INTID115 IRQ sampler：`origdisp20vblank5` 上 `DSIPROBE` 通过
   （`error=0 count=9 power=9c brightness=399/349/399 id=a5/5/1 software-delta=0`），
-  `KebabBacklightControl` 已发布；fresh boot 复验成功，需每次启动后执行 `DSIPROBE`。
-  最终空闲屏幕可见性、背光消费端匹配、CA display 行为与人工目视仍待确认。
+  `KebabBacklightControl` 已发布。`0635` AppleARMBacklight 身份 + 显示 start 后自动 DCS
+  （`origdisp22bkl2`）：`impersonate=1 conforms=1`，CoreBrightness 实际发出
+  `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用到 DCS51；当前空闲请求
+  0 nits、GOP 最终 blank。人工唤醒/屏亮/亮度滑块、CA display 状态与人工目视仍待确认。
 - 可选 selftest 的“后续 panic”已定位为 APFS tool=12 策略冲突（非 selftest 崩溃）；
   正常启动默认关闭。GOP 抓帧/背光/显示证据见
   [M2-CLEAN-QUALIFICATION.md](M2-CLEAN-QUALIFICATION.md) 与

@@ -42,6 +42,7 @@ extern "C" uint32_t native_legacy_surface_planes(OSObject *);
 extern "C" bool kebab_orig_display_backlight_bind(IOService *);
 extern "C" int kebab_display_irq_start(void);
 extern "C" void kebab_display_irq_snapshot(uint32_t out[16]);
+extern "C" void kebab_display_dsi_probe(void);
 extern "C" void native_adreno_accelerator_static_init(void) __asm__("__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp");
 extern "C" IOService *native_adreno_accelerator_allocate(void);
 extern "C" unsigned native_adreno_accelerator_instance_size(void);
@@ -310,13 +311,24 @@ void native_legacy_vsync_observed(unsigned, unsigned)
  * from a bridge thread once the display has transferred its first frame. */
 static void kebab_nld_vblank_thread(void *, wait_result_t)
 {
-    /* Boot to the first compositor frame is often longer than 60 s. */
-    for (int i = 0; i < 30000 && !g_swaps; ++i) IOSleep(10);
-    if (!g_swaps) { IOLog("KEBAB GOPDISP: vblank sampler timed out waiting for first swap\n"); thread_terminate(current_thread()); return; }
+    /* Start hardware IRQ observation immediately after the original display
+     * starts, not after the first compositor swap (~60-100 s later), so the
+     * panel's real DCS qualification and backlight publication can complete
+     * before backboardd/CoreBrightness initializes. */
+    for (int i = 0; i < 30000 && !g_display_started; ++i) IOSleep(10);
+    if (!g_display_started) { IOLog("KEBAB GOPDISP: vblank sampler timed out waiting for display start\n"); thread_terminate(current_thread()); return; }
+    IOSleep(1000); /* native_legacy_display_backlight_bind() just ran in the start thread */
     int irqRc = kebab_display_irq_start();
-    IOLog("KEBAB GOPDISP: display irq start rc=%d (vblank sampler)\n", irqRc);
+    IOLog("KEBAB GOPDISP: display irq start rc=%d (after display start)\n", irqRc);
+    bool autoProbeDone = false;
     for (;;) {
         kebab_nld_vblank_sample();
+        if (!autoProbeDone && irqRc == 0 && __atomic_load_n(&g_nld_vblank_mode, __ATOMIC_ACQUIRE) == 1) {
+            autoProbeDone = true;
+            IOLog("KEBAB GOPDISP: auto DCS qualification before userland\n");
+            kebab_display_dsi_probe();
+            IOLog("KEBAB GOPDISP: auto DCS qualification returned\n");
+        }
         IOSleep(8);
     }
 }

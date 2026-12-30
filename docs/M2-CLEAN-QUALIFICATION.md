@@ -1,4 +1,4 @@
-# M2 原版显示栈收口与干净候选（2026-12-30 21:4x）
+# M2 原版显示栈收口与干净候选（2026-12-30 22:0x）
 
 对象：kebab / SM8250 / 16 KiB XNU 8796.141.3 / iOS 16.7.16 20H392，分支
 `orig-display-migration`。本文记录 M2 显示依赖的清理、干净候选实机证据与可选项
@@ -7,7 +7,7 @@ selftest 的已知问题；不是 M4 Metal 资格。
 ## 1. 清理与候选
 
 - 临时 `0699-temp-paniclog-usb.patch` 已从 `patches/xnu/series` 移除并删除；series 现
-  492 项（含 `0625`–`0634`）。`scripts/apply-orig-iosurface-patches.sh` 同步到 0634。
+  493 项（含 `0625`–`0635`）。`scripts/apply-orig-iosurface-patches.sh` 同步到 0635。
 - `0632-kebab-orig-iosurface-selftest-open-close-only.patch`：修复 0627 自测对原版
   `IOSurfaceRootUserClient` 调用 legacy `externalMethod(13)` 的问题。20H392 的
   `IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod` 会 panic
@@ -24,6 +24,14 @@ selftest 的已知问题；不是 M4 Metal 资格。
   INTID115 显示 IRQ 邮箱，用 `KebabVblankStep` 产生 mode/hardware/software/seen，保持
   DCS/DCLK 资格门槛的“真实硬件 IRQ、无软件 fallback”语义（参考 built-in
   `KebabAppleCLCD::vsyncFired`）。
+- `0635-kebab-orig-display-backlight-applearmbacklight-identity.patch` + bridge：按
+  `refs/UniXNU-sheng/package/AppleARMBacklight.cpp` 与 `docs/drivers/sheng-backlight.md`，
+  `KebabBacklightControl` 在非 PAC arm64 上复制 vtable 并让 slot 7 (`getMetaClass`) 回答原版
+  `AppleARMBacklight` metaclass（`impersonate=1` / `conforms=1`），设置
+  `backlight-control`/`NativeSandboxGrantProcess`；`setProperties` 接受 CoreBrightness 的
+  `brightness-nits`/`brightness` + 可选 `FadePeriod`/cap（后两者忽略）。bridge 在显示 start
+  后立即启动硬件 IRQ sampler，并在 mode=1 时自动执行既有 DCS qualification（不再等手动
+  `DSIPROBE`），使用户态初始化前已发布背光服务。
 - `package/KebabGopDisplay.cpp`：ABI/AGX 探针改由启动参数 `kebab-m3-probe` 控制
   （默认关）；状态/帧/表面/客户端 vptr 详细日志由 `kebab-gop-dbg` 控制（默认关）；默认
   仅保留生命周期和有界 first-swap/retire/client 日志。
@@ -44,6 +52,11 @@ selftest 的已知问题；不是 M4 Metal 资格。
   - raw kernel `524135ed0b662c8b4fc2cedbc36d8d9bb78166adeca82a6c8f38a15becb37800`
   - adapted kernel `4beed218a35938b15e4df1784d7d1e4abfbcafc5d6b29f78b71e0cfc69606c44`
   - boot args 606B；含 0632 + 0633 + 0634，无 0699；构建日志 `build-origdisp-vblank5.log`
+- 背光消费端候选：`maintenance/t12-a650-origdisp22bkl2/boot-t12-a650-origdisp22bkl2.img`
+  - boot img sha256 `fec004a5f657d15c212c088f17c07c2aa6ae69407159fbb9b10887f5979a0a42`
+  - raw kernel `3d23f107b553b7bff255208a51d5f4a57d1961e2ec4a56412a583c40fc172fde`
+  - adapted kernel `2b01c748d65c09066e25a49887f9615591861f7f598c3445473ffed0354749a1`
+  - boot args 606B；含 0632–0635，无 0699；构建日志 `build-origdisp-bkl2.log`
 
 ## 2. 干净候选实机结果（`origdisp17m2final/live.log`）
 
@@ -115,6 +128,28 @@ KEBAB DSIPROBE: end;
 - 注意：`DSIPROBE` 是每次启动后需手动触发的既有维护命令；重建后 BrightnessControl 不会
   自动发布，需重新执行 `DSIPROBE`（或后续设计受控的启动资格流程，未自创）。
 
+### 2.3 AppleARMBacklight 身份、自启动 DCS 与 CoreBrightness 请求（`origdisp22bkl2`）
+
+`origdisp22bkl2` 上：
+
+- 显示 start 后 1s 启动硬件 IRQ sampler：`KEBAB GOPDISP: display irq start rc=0 (after display start)`；
+  随后自动执行既有 DCS 资格：`KEBAB GOPDISP: auto DCS qualification before userland`。
+- 资格通过并发布：`KEBAB DSIPROBE: result error=0 count=9 power=9c
+  brightness=399/349/399 id=a5/5/1 software-delta=0`；
+  `KEBAB BACKLIGHT: AppleARMBacklight metaclass=0xfffffe000ac42608 impersonate=1 conforms=1`；
+  `KEBAB BACKLIGHT: native backlight-control published after real DCS qualification`。
+- **用户态 CoreBrightness 已匹配并发出真实请求**：
+  `KEBAB BACKLIGHT: service input=0 unit=nits-Q16.16 target=0 error=0; actual DCS51/52 before success`
+  （在 swap #1 之后；经 impersonate 的 AppleARMBacklight 身份 + `backlight-control` 匹配，
+  并通过我们的 `setProperties` → DCS 应用到面板）。
+- 本次请求为 0 nits（面板背光关闭/空闲息屏），之后无新 swap，GOP 最终 blank；`UI?` 仍
+  SpringBoard `state=2 checkin-completed=1`，backboardd/aggregated 存活，无 panic；
+  `BBOARD?` 的 `BACKLIGHT LOADER ready=0`/`BACKLIGHT DISPLAY ready=0` 仍读原 IOMFB globals
+  （不是我们服务），`CA ARRAY index=0`。未做人工唤醒/亮度滑块/屏亮目视验证；物理唤醒后
+  CoreBrightness 应继续通过同一 setProperties 驱动亮度（待确认）。
+- 该候选无需手动 `DSIPROBE`（自动资格在用户态前完成）；`origdisp20vblank5` 的手动路径
+  仍保留为历史对照。
+
 ## 3. 可选 selftest 结果与已知问题
 
 ### 3.1 先前的“selftest 后续 panic”已定位为 APFS tool 策略冲突
@@ -173,7 +208,7 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
 | 完整预链接与实机候选 | clean prelink 通过；`origdisp17m2final` 启动、显示、SpringBoard state=2、>240s 无 panic | 通过 |
 | 后段帧与 UI | `origdisp14clean`/`origdisp16agx` source 扫描帧 #14–#16 全屏 UI 2.56M/2.59M 非黑像素；`origdisp19gopcap3` GOP source 2 抓帧实测全屏 UI `2591997` 非黑像素 bbox 0,0–1079,2399；SpringBoard state=2 | 通过（自动像素证据 + checkin；未人工目视；随后 CA blank 帧使最终空闲态为空屏，见 §2.1） |
 | capture source 2/3 | source 3 仍返回 95；source 2 改接原版 `bootMapping` 后可用，能抓 GOP 全屏 UI 与 blank 状态（0633） | 通过（source 2 GOP 抓帧；source 3 原版 IOSurface ID 仍待实现） |
-| DCS 资格 / 背光服务 | `origdisp20vblank5`：真实硬件 IRQ mode=1、无软件 fallback；`DSIPROBE error=0 count=9 brightness=399/349/399`；`native backlight-control published`（0634 + sampler） | 通过（需每次启动后执行 `DSIPROBE`；最终屏幕可见性/消费端匹配待确认） |
+| DCS 资格 / 背光服务 | `origdisp20vblank5`（手动 DSIPROBE）与 `origdisp22bkl2`（自动 DCS，0635 AppleARMBacklight 身份）：真实硬件 IRQ mode=1、无软件 fallback、`error=0 count=9 brightness=399/349/399`、发布 `native backlight-control`；CoreBrightness 实际发出 `service input=0 unit=nits-Q16.16 target=0 error=0`（DCS 应用成功） | 通过（消费端匹配已由真实请求证实；最终屏幕可见性/人工唤醒与亮度滑块待确认） |
 
 **M2 显示依赖判定：达到干净候选门槛**（仍非 M4/Metal 完成；selftest 可选项目前不可用）。
 
@@ -192,12 +227,10 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
    `docs/ACCELERATOR-ABI-20H392.md` 第 7 节），不能套用旧 736 参考。
 3. A650 对原版 IOSurface 的 GPU BO 导入与显示 fence；原版 IOSurface 整数 ID 抓帧
    （source 3，仍返回 95）。
-4. 最终空屏/背光：DCS 资格与 `KebabBacklightControl` 发布已通过（0634 + 硬件 IRQ
-   sampler；fresh boot 复验成功；需启动后执行 `DSIPROBE`）；仍需确认最终空闲空屏是正常
-   自动锁屏还是背光消费端未匹配（`CA display-index=0 software-path=1` 在未执行 DSIPROBE
-   的 fresh boot 上也已存在，非发布引起；原 `BACKLIGHT DISPLAY ready` 仍 0、GOP 最终
-   blank、20s 未见 userland 亮度请求）；必要时设计受控的启动资格流程（不自创）并做人工
-   唤醒确认。
+4. 最终空屏/背光：DCS 资格、AppleARMBacklight 身份与 CoreBrightness 请求已通过
+   （`origdisp22bkl2` 自动资格 + impersonate；CoreBrightness 发出 0 nits 请求并成功应用 DCS）；
+   仍需人工唤醒/屏亮确认、亮度滑块与 `BACKLIGHT DISPLAY ready`/CA 状态核对；当前空闲请求为
+   0 nits、GOP 最终 blank，是正常息屏还是其它原因待人工确认。
 5. selftest 独立维护 profile 设计（tool=12 白名单不允许 driver_test）、logical
    1125×2436、人工 UI 目视确认。
 

@@ -69,11 +69,12 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   授权清单见 [`docs/M4-PLUGIN-DELIVERY-PLAN.md`](docs/M4-PLUGIN-DELIVERY-PLAN.md)；未获授权前
   不安装插件、不发布 accelerator。见 [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。
   GPU 驱动独立仓库：[`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
-- **显示收尾**：DCS 资格与 `KebabBacklightControl` 发布已通过（`0634` + NLD 硬件 IRQ
-  sampler；`DSIPROBE error=0 count=9 brightness=399/349/399 software-delta=0`，需启动后手动
-  触发）；仍需处理 logical 1125×2436 与物理 1080×2400 差异、最终空闲 GOP 空屏/人工唤醒、
-  CA display 选择与背光消费端匹配。
-- **原版 IOSurface 后续**：计划、补丁（`0625`–`0634`）与实机结果见
+- **显示收尾**：DCS 资格与背光服务已通过：`0634` NLD 硬件 IRQ sampler + `0635`
+  AppleARMBacklight 身份（impersonate=1/conforms=1）+ 自动 DCS 资格在用户态前完成，
+  CoreBrightness 实际发出 `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用到
+  DCS51（`origdisp22bkl2`）。仍需人工唤醒/屏亮与亮度滑块确认、logical 1125×2436 与物理
+  1080×2400 差异、最终空闲 GOP 空屏/CA display 状态核对。
+- **原版 IOSurface 后续**：计划、补丁（`0625`–`0635`）与实机结果见
   [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
   IOSurface 的 GPU BO 导入；`0632` 修复了 selftest 的 `IOUserClient2022` legacy
   `externalMethod` panic；后续“selftest panic”已定位为 `kebab_apfs_tool=12` 策略白名单
@@ -81,7 +82,7 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   不作 M2 门槛；GOP capture source 2 已实现并实测到全屏 UI（2,591,997 非黑像素），但
   source 3 原版 IOSurface ID 抓帧仍返回 95；GOP 随后被 CA blank 帧清空为最终空屏。
 - **清理**：`0699-temp-paniclog-usb.patch` 已移除；状态/帧/表面探针由 `kebab-gop-dbg`
-  门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632`–`0634` 已纳入 series（492 项）。
+  门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632`–`0635` 已纳入 series（493 项）。
 - **验收**：三卷 userdata、Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog 复核；
   更新 `PLAN-METAL-16K` 与交接文档。用户要求“先做完再提交”，收尾前不要提交半成品。
 

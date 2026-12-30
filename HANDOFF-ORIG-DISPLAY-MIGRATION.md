@@ -1,5 +1,20 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 22:10 更新 — AppleARMBacklight 身份、自动 DCS、CoreBrightness 请求
+
+- `0635` 参考 sheng `AppleARMBacklight.cpp`：非 PAC arm64 vtable impersonation 使
+  `KebabBacklightControl` conforms AppleARMBacklight；`setProperties` 接受 CoreBrightness
+  请求；bridge 显示 start 后自动 DCS 资格并在用户态前发布。
+- 候选 `origdisp22bkl2`（raw `3d23f107…`, adapted `2b01c748…`, boot `fec004a5…`, 606B）：
+  `display irq start rc=0 (after display start)`、`auto DCS`、`DSIPROBE error=0 count=9
+  brightness=399/349/399`、`AppleARMBacklight impersonate=1 conforms=1`；
+  **CoreBrightness 发出 `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用
+  DCS51**。当前空闲请求 0 nits、GOP 最终 blank；人工唤醒/屏亮/亮度滑块待确认；
+  BACKLIGHT LOADER/DISPLAY observer 仍读原 IOMFB globals 为 0。
+- 设备运行 `origdisp22bkl2`；未发布 accelerator/插件、未改 M4 trust/Preboot/Data；禁止
+  PAS13/PIPAGPU。
+
+
 ## 2026-12-30 21:50 更新 — DCS fresh-boot 复验、CA 因果核对与 M4 授权清单
 
 - fresh boot `origdisp20vblank5`：DSIPROBE 前 `CA ARRAY index=0`/display-index=0

@@ -5,12 +5,13 @@
 [`patches/xnu/series`](../patches/xnu/series)。`docs/STATUS.md` 仍以 P3.2 / 0609 为
 公开资格记录；本页记录的是迁移分支的实机证据，不替代完整 M2/公开资格。
 
-> **2026-12-30 21:4x 更新**：`0625`–`0634` 已原生构建；临时 `0699` 与默认探针已清理/门控；
+> **2026-12-30 22:0x 更新**：`0625`–`0635` 已原生构建；临时 `0699` 与默认探针已清理/门控；
 > `origdisp17m2final` 为 M2 干净候选，`origdisp19gopcap3` 增加 GOP source 2 抓帧验证；M2 显示
 > 依赖见 [`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。GOP 抓帧实测到全屏 UI
 > （2,591,997 非黑像素），随后 CA blank 帧使最终空闲态为空屏；`0634` + NLD 硬件 IRQ
-> sampler 后 `DSIPROBE` 通过并发布 `KebabBacklightControl`（真实 DCS 读回/恢复，硬件
-> mode=1，无软件 fallback）。仍不是 Metal/M4 完成。
+> sampler 后 `DSIPROBE` 通过并发布 `KebabBacklightControl`；`0635` + 自动 DCS 后
+> `AppleARMBacklight` 身份 impersonate=1/conforms=1，CoreBrightness 实际发出请求并成功
+> 应用到 DCS51（`service input=0 unit=nits-Q16.16 target=0 error=0`）。仍不是 Metal/M4 完成。
 
 ## 背景与已关闭的双栈残留
 
@@ -41,7 +42,8 @@
 | `0631-kebab-orig-display-stop-compiling-builtin-surface.patch` | 从 `iokit/conf/files.arm64` 去掉 `KebabSurface.cpp`；内核不再包含内置 surface 对象/用户客户端 | `KebabSurface.cpp` 源码与历史测试保留在仓库；`KebabSurfaceRoot` NEGRONI 项不影响 KEBAB |
 | `0632-kebab-orig-iosurface-selftest-open-close-only.patch` | 修复 0627 自测：原版 `IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod(13)` 会 panic；改为只做名字匹配、打开与关闭 | 后续“selftest panic”已定位为 APFS tool=12 白名单不允许 `kebab_driver_test=1`（非 selftest 崩溃）；tool=1 下 surface/display/CPX/UFS 子项 PASS；正常启动保持默认关闭 |
 | `0633-kebab-orig-display-capture-gop-source2.patch` | 新增 GOP source 2 抓帧：经 `KebabGopDisplay.cpp` 保存的 NLD `bootMapping` 读取 scanout 内存，返回稳定 BGRA + nonblack/bbox；参考 J716f `screen.snapshot` 与 NLD `snapshotLocked` | source 3 原版 IOSurface 整数 ID 抓帧仍未实现（返回 95） |
-| `0634-kebab-orig-display-use-nld-vblank-snapshot.patch` | 原版显示栈激活时 `kebab_fb_vblank_snapshot()` 读取 NLD 硬件 IRQ vblank 快照；bridge 首帧后启动 INTID115 采样线程（8ms，KebabVblankStep）供 DCS/DCLK 资格门槛使用 | 保持“真实硬件 IRQ、无软件 fallback”检查；需启动后执行 `DSIPROBE` 才发布 BrightnessControl |
+| `0634-kebab-orig-display-use-nld-vblank-snapshot.patch` | 原版显示栈激活时 `kebab_fb_vblank_snapshot()` 读取 NLD 硬件 IRQ vblank 快照；bridge 启动 INTID115 采样线程（8ms，KebabVblankStep）供 DCS/DCLK 资格门槛使用 | 保持“真实硬件 IRQ、无软件 fallback”检查 |
+| `0635-kebab-orig-display-backlight-applearmbacklight-identity.patch` | 参考 sheng `AppleARMBacklight.cpp`：非 PAC arm64 复制 vtable 使 `getMetaClass` 回答 `AppleARMBacklight`，设置 `backlight-control`/`NativeSandboxGrantProcess`；`setProperties` 接受 CoreBrightness brightness/FadePeriod；bridge 自动运行 DCS 并在用户态前发布 | 需人工唤醒/屏亮与亮度滑块确认；`BACKLIGHT LOADER/DISPLAY ready` 观察器仍读原 IOMFB globals |
 
 ## macOS 上调用
 
@@ -107,9 +109,11 @@ MACF/ACL/Sandbox、原 watchdog。`supportedFrameInfo` 保持 20H392 三参数�
 `origdisp17m2final` 已验证显示、客户端、watchdog、SpringBoard `state=2
 checkin-completed=1` 与 capture 2/3 返回 95；`origdisp19gopcap3`（含 0633）用 GOP
 source 2 抓帧证实全屏 UI 进入扫描内存（2,591,997 非黑像素），随后 CA blank 帧使最终空闲态
-为空屏；`origdisp20vblank5`（含 0634 + 硬件 IRQ sampler）使 `DSIPROBE` 通过：
-`error=0 count=9 power=9c brightness=399/349/399 id=a5/5/1 software-delta=0`，并发布
-`KebabBacklightControl`。详见 [`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。
+为空屏；`origdisp20vblank5`（含 0634 + 硬件 IRQ sampler）使 `DSIPROBE` 通过并发布
+`KebabBacklightControl`；`origdisp22bkl2`（含 0635 + 自动 DCS）使 AppleARMBacklight
+身份 impersonate=1/conforms=1，CoreBrightness 发出真实请求
+`service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用到 DCS51。详见
+[`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。
 可选 selftest 的“后续 panic”已定位为 APFS 工具策略冲突，正常启动保持默认关闭、不作 M2
 门槛。logical 1125×2436 与最终屏幕可见性/CA display 重选/背光消费端匹配仍未完成；A650
 GPU/Metal 尚未接入/发布；尚未完成 M4。
