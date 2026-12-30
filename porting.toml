@@ -12,11 +12,11 @@ summary = "OnePlus 8T KB2000，XNU 8796.141.3，16 KiB。20H392 已启动至原�
 id = "configuration"
 status = "implemented"
 components = ["XnuPrelink", "DarwinBoot"]
-paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**", ".github/workflows/porting-record.yml", "patches/xnu/series", "scripts/build-xnu-*.sh", "scripts/xnu-16k-compat/**", "scripts/build-kebab-stubs.py", "scripts/kebab_stubs.c", "docs/**", "README.md"]
+paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**", ".github/workflows/porting-record.yml", "patches/xnu/series", "scripts/build-xnu-*.sh", "scripts/xnu-16k-compat/**", "scripts/build-kebab-stubs.py", "scripts/kebab_stubs.c", "docs/**", "README.md", ".gitignore", "local.toml.example", "dts/**"]
 inputs = ["SM8250 f8d463f83d0e", "iPhone10,3 d22ap 20H392", "XNU 1b191cb58250"]
 configuration = ["schema_version = 2，kebab_defconfig，device:patches/xnu/series"]
 procedure = ["用配套的 20H392 profile 依次运行 defconfig、status、tree 和 release --check --no-deps。"]
-findings = ["8796 的 470 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。"]
+findings = ["8796 的 470 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。", "官方布局迁移进行中。dts/kebab.dts 与 local.toml.example 已加入仓库，生产 ADT 仍是 scripts/make-kebab-adt.py。布局文件补齐不是资格化里程碑。"]
 completion = ["核对 475 项顺序、内容摘要、版本、构建树和组件依赖。"]
 limits = ["主线没有随附该 OS profile，配套文件位于 UniXNU-main 的 profiles/os 下。"]
 next_action = ["发布时同时标明设备仓和含 20H392 profile 的主仓版本。"]
@@ -24,6 +24,10 @@ next_action = ["发布时同时标明设备仓和含 20H392 profile 的主仓版
 kind = "source"
 reference = "board.toml"
 result = "选用 SM8250、20H392 和独立的 8796 补丁系列。"
+[[area.evidence]]
+kind = "source"
+reference = "docs/OFFICIAL-LAYOUT-MIGRATION.md"
+result = "记录官方布局差距。生产 ADT 仍由 scripts/make-kebab-adt.py 生成。"
 
 [[area]]
 id = "firmware"
@@ -219,11 +223,11 @@ result = "保留现有 RTC 处理。"
 id = "packaging"
 status = "implemented"
 components = ["XnuPrelink"]
-paths = ["scripts/p1-run/prelink-fix/**", "scripts/data/**", "scripts/boot123-20261029/**"]
+paths = ["scripts/p1-run/prelink-fix/**", "scripts/data/**", "scripts/boot123-20261029/**", "scripts/package.sh", ".github/workflows/package.yml", "proprietary-files.txt"]
 inputs = ["20H392 kernelcache、KEBAB 原生内核、FairPlay 重定位配置"]
 configuration = ["os_overrides 使用 kits/XnuPrelink/emit_prelink.py，feeds.toml 选中 GFander 的 20H392 实现。"]
 procedure = ["unixnu build kernel 生成中间文件，再执行已有 watchdog 映射和存储审计。"]
-findings = ["主线 0ac4483 缺少 --relocation-profile。使用设备提供的组件对同一 P3 原生内核回放，两阶段均逐字节一致。"]
+findings = ["主线 0ac4483 缺少 --relocation-profile。使用设备提供的组件对同一 P3 原生内核回放，两阶段均逐字节一致。", "scripts/package.sh 与 package.yml 已加入官方布局位置。干净公开检出仍不能复现可刷镜像，打包脚本失败关闭。"]
 completion = ["原版代码哈希、预链接和存储 ABI 一致，后续单独验证启动镜像。"]
 limits = ["已回读 64 MiB FAT 并按同板脚本封装 Android v2 镜像。尚未跑通完整 schema 2 打包命令。"]
 next_action = ["保持首次维护和正常启动配置分离，先验收新加密 Data。"]
@@ -231,6 +235,10 @@ next_action = ["保持首次维护和正常启动配置分离，先验收新加�
 kind = "source"
 reference = "scripts/p1-run/prelink-fix/emit_prelink.py"
 result = "提供 20H392 的重定位参数接口。"
+[[area.evidence]]
+kind = "source"
+reference = "scripts/package.sh"
+result = "官方打包入口失败关闭，公开检出不能产出可刷镜像。"
 
 [[area]]
 id = "diagnostics"
