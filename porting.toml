@@ -16,14 +16,18 @@ paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**"
 inputs = ["SM8250 f8d463f83d0e", "iPhone10,3 d22ap 20H392", "XNU 1b191cb58250"]
 configuration = ["schema_version = 2，kebab_defconfig，device:patches/xnu/series"]
 procedure = ["用配套的 20H392 profile 依次运行 defconfig、status、tree 和 release --check --no-deps。"]
-findings = ["8796 的 470 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。"]
-completion = ["核对 475 项顺序、内容摘要、版本、构建树和组件依赖。"]
+findings = ["8796 的 481 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。0625 至 0627 接在临时 0699 之后，只收口原版 IOSurface 源码路径，不是实机资格。"]
+completion = ["核对 486 项顺序、内容摘要、版本、构建树和组件依赖。"]
 limits = ["主线没有随附该 OS profile，配套文件位于 UniXNU-main 的 profiles/os 下。"]
 next_action = ["发布时同时标明设备仓和含 20H392 profile 的主仓版本。"]
 [[area.evidence]]
 kind = "source"
 reference = "board.toml"
 result = "选用 SM8250、20H392 和独立的 8796 补丁系列。"
+[[area.evidence]]
+kind = "source"
+reference = "patches/xnu/series"
+result = "有序清单现为 486 项，含 0625 至 0627 的原版 IOSurface 源码收口补丁。"
 
 [[area]]
 id = "firmware"
@@ -105,18 +109,26 @@ result = "提供供体存储类与编译头文件的 ABI 审计。"
 id = "display"
 status = "implemented"
 components = []
-paths = ["patches/xnu-8796-kebab/*display*", "patches/xnu-8796-kebab/*framebuffer*", "scripts/driver-standardization/adt-gop-display.py", "scripts/tests/test-gop-display-adt.py"]
+paths = ["patches/xnu-8796-kebab/*display*", "patches/xnu-8796-kebab/*framebuffer*", "patches/xnu-8796-kebab/*iosurface*", "scripts/driver-standardization/adt-gop-display.py", "scripts/tests/test-gop-display-adt.py", "scripts/apply-orig-iosurface-patches.sh", "scripts/tests/orig-iosurface/**"]
 inputs = ["KB2000 当前 GOP 和 CPU 合成显示链路"]
 configuration = ["保留 0377 CPU framebuffer 策略，XNU_NATIVE_LEGACY_DISPLAY=n。"]
 procedure = ["核对 framebuffer、帧提交与实际面板画面。"]
-findings = ["GOP 与缩放脚本使用同一个 ADT 编解码器。主机测试拒绝 6 个非法显示描述和 9 个非法缩放或树结构。启动显示 5 组、CPU 缩放核心 31 例、客户端 15 例和面板呈现 21 例通过。CPU 合成与 GPU 加速的验收独立。"]
+findings = ["GOP 与缩放脚本使用同一个 ADT 编解码器。主机测试拒绝 6 个非法显示描述和 9 个非法缩放或树结构。启动显示 5 组、CPU 缩放核心 31 例、客户端 15 例和面板呈现 21 例通过。CPU 合成与 GPU 加速的验收独立。", "0625 停止发布内置 KebabSurfaceRoot，0626 拒绝把内置 surface ID 当作 compositor 抓帧，0627 把自测改到原版 IOCoreSurfaceRoot 与 IOMobileFramebuffer。主机回放 486 项通过，尚未做原生构建或实机 ioreg。"]
 completion = ["面板持续更新，触摸反馈与熄屏唤醒可见。"]
-limits = ["没有本轮画面或刷新率测量。"]
-next_action = ["对照冻结版本检查帧提交与可见画面。"]
+limits = ["没有本轮画面或刷新率测量。原版 IOSurface 收口仍缺实机 create/lookup/map 与后段帧证据。"]
+next_action = ["在 macOS 构建 0625 至 0627 后，仅 boot_b 核对原版 IOCoreSurfaceRoot、表面寿命和后段帧。"]
 [[area.evidence]]
 kind = "source"
 reference = "patches/xnu-8796-kebab/0377-kebab-configure-original-CA-linear-CPU-framebuffer-policy.patch"
 result = "保留线性 CPU framebuffer 路线。"
+[[area.evidence]]
+kind = "source"
+reference = "docs/IOSURFACE-MIGRATION.md"
+result = "记录原版 IOSurface 双栈残留、0625 至 0627 源码补丁和未完成的实机核对。"
+[[area.evidence]]
+kind = "source"
+reference = "patches/xnu-8796-kebab/0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch"
+result = "停止匹配并注册内置 KebabSurfaceRoot，让原版 IOSurface 继续提供 IOCoreSurfaceRoot。"
 
 [[area]]
 id = "input"
