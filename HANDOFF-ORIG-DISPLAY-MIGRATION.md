@@ -1,5 +1,22 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 20:55 更新 — selftest 根因与 Metal 插件兼容审计
+
+- “selftest 后续 panic”根因：`origdisp17m2st` 用临时 0699 得到 paniclog
+  `KEBAB APFS TOOL: early profile rejected 1 @kern_exec.c:7219`；`kdf_policy()` 对
+  `kebab_apfs_tool=12` 要求 `kebab_driver_test=0`/`kebab_qsee_time=1` 等，设
+  `kebab_driver_test=1` 即被拒；不是 selftest/IOUserClient 崩溃。临时 0699 已再次移除，
+  未放宽策略。0632 保留；`tool=1` 维护 profile 下 surface/display/CPX/UFS 自测 PASS，
+  但该维护 boot 不是正常桌面路径；selftest 保持默认关闭、不作 M2 门槛。
+- Metal 插件兼容审计：`docs/METAL-PLUGIN-COMPAT-20H392.md`。预构建 iOS16 插件
+  (`NativeAdrenoMetal.bundle`, adhoc cdhash `0abd6e00…`) 与 P33 驱动 ABI v2/open type
+  0x4147/tunnel/mailbox/方法 1–18/BO_IMPORT/Submit 回退对齐；主要阻塞是插件
+  addon/rootfs/trust 交付与 M4 授权，非驱动方法表。
+- 设备已恢复运行干净镜像 `origdisp17m2final`；未发布 accelerator、未安装插件、未改
+  rootfs/Data/trust；禁止 PAS13/PIPAGPU。下一步需用户对 M4/插件 addon+trust 方案授权，
+  再推进 IOGPU 704 provider 与 A650 BO 导入。
+
+
 ## 2026-12-30 20:45 更新 — M2 干净候选与 selftest/Metal 状态
 
 - 已清理：`0699` 临时 paniclog patch 删除；`KebabSurface`/`KebabSoftwareScaler` 停编译；

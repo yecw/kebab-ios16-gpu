@@ -115,8 +115,8 @@ configuration = ["保留 0377 CPU framebuffer 策略，XNU_NATIVE_LEGACY_DISPLAY
 procedure = ["核对 framebuffer、帧提交与实际面板画面。"]
 findings = ["GOP 与缩放脚本使用同一个 ADT 编解码器。主机测试拒绝 6 个非法显示描述和 9 个非法缩放或树结构。启动显示 5 组、CPU 缩放核心 31 例、客户端 15 例和面板呈现 21 例通过。CPU 合成与 GPU 加速的验收独立。", "0625 停止发布内置 KebabSurfaceRoot，0626 拒绝把内置 surface ID 当作 compositor 抓帧，0627 把自测改到原版 IOCoreSurfaceRoot 与 IOMobileFramebuffer；0628 把 native backlight child 绑到原版 display 服务，0629/0631 停编译内置 scaler/surface，0630 隔离旧 framebuffer 的内置 surface 调用。", "origdisp12ios/origdisp13bl/origdisp14clean 已原生构建并实机验证：无 KebabSurfaceRoot，真实原版 IOSurface 1080x2400 stride 4352 alloc 10444800，全屏 UI 帧（2.59M 非黑像素），21 swaps/retire，capture source 2/3 返回 95，>240s 无 panic。"]
 completion = ["面板持续更新，触摸反馈与熄屏唤醒可见。"]
-limits = ["没有人工视觉确认或刷新率测量；独立小表面 create/lookup/map 脚本未单独编写（当前证据来自真实 compositor 路径）；0632 修复了 selftest 的 IOUserClient2022 legacy externalMethod panic，但完整 selftest 仍会触发后续 panic（子项未定位，默认关闭），且 storage 子项在 bsd_init 早期因媒体未 online 失败；A650 BO 导入原版 IOSurface、原版抓帧、logical 1125x2436、BrightnessControl 发布与 Metal 插件/ABI v2 仍未完成。"]
-next_action = ["M2 干净候选 origdisp17m2final 已复核；下一步定位完整 selftest 后续 panic，推进 A650 BO 导入、IOGPU 704 provider 与 Metal 插件/addon/ABI v2 路线；在 M4 授权前不发布 accelerator。"]
+limits = ["没有人工视觉确认或刷新率测量；独立小表面 create/lookup/map 脚本未单独编写（当前证据来自真实 compositor 路径）；0632 修复了 selftest 的 IOUserClient2022 legacy externalMethod panic；后续“selftest panic”已定位为 APFS tool=12 策略白名单不允许 kebab_driver_test=1（非 selftest 崩溃）；tool=1 维护 profile 下 surface/display/CPX/UFS 子项 PASS，但正常 tool=12 启动默认关闭 selftest；A650 BO 导入原版 IOSurface、原版抓帧、logical 1125x2436、BrightnessControl 发布与 Metal 插件交付/信任/ABI 实测仍未完成。"]
+next_action = ["M2 干净候选 origdisp17m2final 已复核；selftest 根因已定位为 APFS tool 策略冲突（保持策略不放宽）；下一步推进 Metal 插件交付/addon/trust 方案与 M4 授权、A650 BO 导入、IOGPU 704 provider；在 M4 授权前不发布 accelerator。"]
 [[area.evidence]]
 kind = "source"
 reference = "patches/xnu-8796-kebab/0377-kebab-configure-original-CA-linear-CPU-framebuffer-policy.patch"
@@ -268,3 +268,7 @@ next_action = ["保留阶段性检查记录，区分预期的维护结束与意�
 kind = "source"
 reference = "patches/xnu-8796-kebab/0092-kebab-usb-console.patch"
 result = "保留 USB 控制台。"
+[[area.evidence]]
+kind = "source"
+reference = "docs/METAL-PLUGIN-COMPAT-20H392.md"
+result = "离线对照预构建 iOS16 NativeAdrenoMetal.bundle 与 P33 Adreno650：ABI version 2、open type 0x4147、tunnel/mailbox、方法 1-18、BO_IMPORT 与 Submit 回退路径一致；阻塞为 addon/trust 安装与 M4 授权。"

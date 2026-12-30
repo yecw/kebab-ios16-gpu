@@ -44,29 +44,50 @@ selftest 的已知问题；不是 M4 Metal 资格。
 
 ## 3. 可选 selftest 结果与已知问题
 
-`origdisp17m2st`（同 0632 内核，启动串 602B，含 `kebab_driver_test=1`，保留 touch 参数；
-日志 `maintenance/t12-a650-origdisp17m2st/live3.log`、`live4.log`）：
+### 3.1 先前的“selftest 后续 panic”已定位为 APFS tool 策略冲突
+
+最初在 `origdisp17m2st`（tool=12 + `kebab_driver_test=1`，且为腾参数删掉
+`kebab_qsee_time=1` 等）上看到启动后续进入 panic。临时加回 `0699` paniclog 补丁后，
+`origdisp18stdiag` 得到明确原因：
+
+```
+KEBAB PANICLOG BEGIN len=10378 size=737119
+panic(cpu 2 caller 0xfffffe00069b517c): KEBAB APFS TOOL: early profile rejected 1 @kern_exec.c:7219
+```
+
+即 `kdf_policy()` 对 `kebab_apfs_tool=12` 有严格参数白名单：要求
+`kebab_qsee_time=1`、`kebab_driver_test=0` 等；设置 `kebab_driver_test=1` 或删必要参数会
+返回 `EPERM`，在 `load_init_program()` 里 panic。**这不是 selftest 自身或
+IOSurface/IOUserClient 的后续崩溃**；正常 tool=12 启动（不带 `kebab_driver_test`）没有该
+问题。临时 `0699` 仅用于本次定位，定位后已再次移除。
+
+### 3.2 0627 自测的 legacy externalMethod 问题
+
+0627 原版自测会打开原版 `IOCoreSurfaceRoot` 并调用 legacy `externalMethod(13)`；
+`IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod` 会 panic
+（参考 `VtHost.cpp:229-232`）。`0632` 改为只做名字匹配、`newUserClient` 打开和
+`clientClose` 关闭，避免该问题。
+
+### 3.3 tool=1 维护 profile 下的 selftest 结果
+
+由于 tool=12 白名单不允许 `kebab_driver_test=1`（且不能放宽策略），另做
+`origdisp18st1`：改用 `kebab_apfs_tool=1`（`kat_policy()` 的维护 profile，参数按其
+expected 列表），当前内核含 0632 + 临时 0699，启动串 466B。日志
+`maintenance/t12-a650-origdisp18st1/live.log`：
 
 ```
 KEBAB DRIVER TEST: IOCoreSurfaceRoot name/open/close PASS (open=0x0 close=0x0)
 KEBAB DRIVER TEST: IOMobileFramebuffer published class=NativeLegacyDisplay; built-in selector 8 is not applied
-KEBAB DRIVER TEST: UFS requires online 4K read-only media
-KEBAB DRIVER TEST: SPMI typed PON/keys/RSC PASS
-KEBAB DRIVER TEST: GENI typed transport/TCM state PASS
-KEBAB DRIVER TEST: keys devfs PASS
-KEBAB DRIVER TEST: read-only native contracts FAIL
+KEBAB DRIVER TEST: native CPX protected I/O rejection PASS
+KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
 ```
 
-- 0627 原版自测调用 legacy `externalMethod(13)` 不安全（见上）；0632 后 surface/display
-  子项 PASS。
-- storage 子项 FAIL 是运行时机问题：`kebab_driver_selftest()` 在 `bsd_init` 早期执行，
-  此时 UFS/4K 只读媒体尚未 online；不是 selftest 的 surface 失败。
-- **未解决**：完整 selftest 运行后，启动在后续阶段进入 panic/hang 状态（`UI?` 返回
-  "command 0x29 refused while panicking"）；因 0699 已移除，未取得 paniclog，尚未定位
-  是 storage/SPMI/GENI/keys/display 哪个子项造成。尝试过保留/去掉 touch 启动参数两种
-  组合均复现，因此不是 touch 参数导致。
-- 结论：`kebab_driver_test` 保持默认关闭，**不作为 M2 正常启动/M2 门槛的一部分**；
-  后续需先加回临时 paniclog 或拆分启用子项定位后再决定是否启用/修复自测。
+- tool=1 profile 下 UFS/存储自测可 PASS；随后维护 boot 进入 cryptex/init 阶段，日志
+  未显示最终 `read-only native contracts` 汇总，设备之后进入 panic 状态（该工具 profile
+  不是正常桌面启动路径，未单独取证其 panic 原因）。
+- 结论：`kebab_driver_test` 在正常 tool=12 Data 启动中受策略限制，保持默认关闭；
+  **selftest 不是 M2 正常启动/M2 门槛的一部分**，也不应通过放宽 `kdf_policy()` 来启用。
+  后续若需完整自测，应设计独立维护 profile 并单独取证，而不是改安全策略。
 
 ## 4. M2 门槛对照（显示依赖）
 
@@ -89,11 +110,12 @@ KEBAB DRIVER TEST: read-only native contracts FAIL
    minos 16.0, binary sha256 `261c1374…`, target A650v2 `0x06050002`），但 P33 当前：
    - 没有 `NativeAdrenoMetal.bundle` 的 rootfs/addon 安装物与 `gpu-addon`/信任链；
    - P33 `Adreno650` 用户态 ABI 与 NativeMetal v2 所需 ABI v2 不一致（此前 M3 已记录）；
-   - 因此未发布 accelerator、未把插件装入桌面，M4 仍需受控授权。
+   - 因此未发布 accelerator、未把插件装入桌面，M4 仍需受控授权。驱动/插件兼容性
+     细目见 [`METAL-PLUGIN-COMPAT-20H392.md`](METAL-PLUGIN-COMPAT-20H392.md)。
 2. 原版 `IOGPU` 704 字节 ABI 与 provider/生命周期；当前只记录了类形状（见
    `docs/ACCELERATOR-ABI-20H392.md` 第 7 节），不能套用旧 736 参考。
 3. A650 对原版 IOSurface 的 GPU BO 导入与显示 fence；原版 IOSurface 像素抓帧。
-4. selftest 后续 panic 根因、logical 1125×2436 与 BrightnessControl 发布（DCS
-   qualification）、人工 UI 目视确认。
+4. selftest 独立维护 profile 设计（tool=12 白名单不允许 driver_test）、logical
+   1125×2436 与 BrightnessControl 发布（DCS qualification）、人工 UI 目视确认。
 
 不引入 MiniIOSurface，不放宽 Sandbox/MACF/ACL，不伪造完成记录，不重放 PAS13/`PIPAGPU`。

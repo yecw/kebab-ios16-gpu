@@ -60,8 +60,8 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   Metal/CoreAnimation GPU 合成或桌面 GPU 加速完成。已实测 20H392 `IOAcceleratorES`
   ABI（136 字节、168 项 vtable，仅 `[0,1,7]` 覆写；`IOGPU` 为 704 字节），并在实机构造
   未发布的 staged `AGXAccelerator` 对象成功；仍未 attach/register、未加载 Metal 插件、
-  未做 GPU 提交。参考树已有 iOS16 A650 `NativeAdrenoMetal.bundle` 产物，但 P33 缺
-  rootfs/addon/trust 安装链且用户态 ABI 仍与 NativeMetal v2 不一致。见
+  未做 GPU 提交。参考树已有 iOS16 A650 `NativeAdrenoMetal.bundle` 产物；审计显示 P33 驱动传输/ABI
+  大概率兼容（tunnel/mailbox/ABI v2/Submit 回退），但 P33 缺 rootfs/addon/trust 安装链。见
   [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。GPU 驱动独立仓库：
   [`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
 - **显示收尾**：处理 logical 1125×2436 与物理 1080×2400 差异；BrightnessControl 尚需
@@ -69,8 +69,9 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
 - **原版 IOSurface 后续**：计划、补丁（`0625`–`0632`）与实机结果见
   [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
   IOSurface 的 GPU BO 导入；`0632` 修复了 selftest 的 `IOUserClient2022` legacy
-  `externalMethod` panic，但完整 selftest 仍会触发后续 panic（子项未定位，默认关闭，
-  不作 M2 门槛）；原版 IOSurface 像素抓帧（source 2/3 仍返回 95）未实现；scaler 原版
+  `externalMethod` panic；后续“selftest panic”已定位为 `kebab_apfs_tool=12` 策略白名单
+  不允许 `kebab_driver_test=1`（非 selftest 崩溃），selftest 在正常启动保持默认关闭、
+  不作 M2 门槛；原版 IOSurface 像素抓帧（source 2/3 仍返回 95）未实现；scaler 原版
   提供者/`MaxNumLayers=1` 边界待确认。
 - **清理**：`0699-temp-paniclog-usb.patch` 已移除；状态/帧/表面探针由 `kebab-gop-dbg`
   门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632` 已纳入 series。
