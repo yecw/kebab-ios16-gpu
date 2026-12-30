@@ -1,3 +1,10 @@
+## 2026-12-30 · 官方布局迁移进行中
+
+16K 设备仓仍不是官方 UniXNU 布局。对照与未完成项见
+[OFFICIAL-LAYOUT-MIGRATION.md](OFFICIAL-LAYOUT-MIGRATION.md)。
+生产 ADT 仍由 `scripts/make-kebab-adt.py` 生成。布局迁移不是资格化里程碑。
+下文历史实机结论保持原文，不因本次文档或模板文件改写。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的

@@ -5,6 +5,10 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
 前提下，把显示栈从内置 `KebabSurface`/`KebabFramebuffer` 迁移到原版
 `IOSurface` + `IOMobileGraphicsFamily` + `IOGPUFamily`（GOP/legacy 呈现后端）。
 
+本仓库仍不是官方 UniXNU 设备布局。迁移计划和未完成项见
+[`docs/OFFICIAL-LAYOUT-MIGRATION.md`](docs/OFFICIAL-LAYOUT-MIGRATION.md)。
+布局文件补齐不等于官方布局完成，也不等于新的实机资格。
+
 > **2026-12-30 13:59 暂停交接**：最新状态、根因、镜像和后续任务见
 > [`HANDOFF-ORIG-DISPLAY-MIGRATION.md`](HANDOFF-ORIG-DISPLAY-MIGRATION.md)。
 > 该文档是本分支当前事实来源；以下内容为仓库总览。

@@ -112,3 +112,28 @@ Mac 原生构建和实机复验。本轮不做：
 3. **实机**：本轮不碰手机，不刷 `boot_b`，不写 userdata。
 
 服务注册、进程存活或日志变少都不能当成功能可用。
+
+## 本轮落地后的清单
+
+相对官方文件名，本轮之后：
+
+| 官方项 | 本轮后 | 仍未完成 |
+| --- | --- | --- |
+| `local.toml.example` | 已有 | 仅示例；未切换任何本地 SoC 覆盖。 |
+| `proprietary-files.txt` | 已有 | 只列已公开哈希。原件仍不在仓库。 |
+| `scripts/package.sh` | 已有，失败关闭 | 干净检出仍不能产出可刷镜像。 |
+| `.github/workflows/package.yml` | 已有 | 只记录打包不可复现，不跑 `unixnu release`。 |
+| `dts/kebab.dts` | 已有，独立 `dtc` 可编译 | 未 include SoC DTSI，未与当前 ADT 对照，不是生产生成器。 |
+| `[device_tree]` | 仍无 | 生产路径仍是 `scripts/make-kebab-adt.py`。 |
+| 四层 `patch_series` | 仍只有 device series | 保持 8796 生产入口。 |
+| 卫星仓 / 组件拆仓 | 未做 | 九个 yecw 空仓仍待后续填代码。 |
+| 仓库名 `UniXNU-kebab` | 未改 | 继续使用 `kebab-ios16-gpu`。 |
+
+本轮 Ubuntu 主机结果：官方文件名已齐；`dtc` 编译独立 `dts/kebab.dts` 成功；
+对固定 SoC `sm8250.dtsi` 做 include 探测失败（Linux `dt-bindings` 语法）；
+`scripts/package.sh` 退出码 1。
+浅克隆的上游 `UniXNU/UniXNU` 主树可运行
+`python3 scripts/porting-record.py check --device <repo>`，输出
+`kebab: 13 structured areas checked`。这只说明现有 `porting.toml` 结构可被检查器读取，
+不是布局完成或功能资格。同一主树没有 `profiles/os/ios-16.7.16-20H392/profile.toml`，
+`unixnu fetch` / `status` 失败。没有 Mac 原生构建，没有实机操作。
