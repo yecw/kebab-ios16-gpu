@@ -62,24 +62,26 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   Metal/CoreAnimation GPU 合成或桌面 GPU 加速完成。已实测 20H392 `IOAcceleratorES`
   ABI（136 字节、168 项 vtable，仅 `[0,1,7]` 覆写；`IOGPU` 为 704 字节），并在实机构造
   未发布的 staged `AGXAccelerator` 对象成功；仍未 attach/register、未加载 Metal 插件、
-  未做 GPU 提交。参考树已有 iOS16 A650 `NativeAdrenoMetal.bundle` 产物；审计显示 P33 驱动传输/ABI
-  大概率兼容（tunnel/mailbox/ABI v2/Submit 回退），但 P33 缺 rootfs/addon/trust 安装链。见
-  [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。GPU 驱动独立仓库：
-  [`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
-- **显示收尾**：处理 logical 1125×2436 与物理 1080×2400 差异；BrightnessControl 尚需
-  DCS qualification 才能发布。
-- **原版 IOSurface 后续**：计划、补丁（`0625`–`0632`）与实机结果见
+  未做 GPU 提交。参考树已有 iOS16 A650 `NativeAdrenoMetal.bundle` 产物；审计显示 P33 驱动
+  传输/ABI 大概率兼容（tunnel/mailbox/ABI v2/Submit 回退）。同机旧 `kebab-ios16` 分支已有
+  Preboot GPU overlay/trust/accelerator 参考（0068/0071/0072），P33 已离线生成该插件的
+  generation 1 overlay 记录及 3 模块 owner trust bundle（未 staging/刷写）。M4 方案、参考与
+  授权清单见 [`docs/M4-PLUGIN-DELIVERY-PLAN.md`](docs/M4-PLUGIN-DELIVERY-PLAN.md)；未获授权前
+  不安装插件、不发布 accelerator。见 [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。
+  GPU 驱动独立仓库：[`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
+- **显示收尾**：DCS 资格与 `KebabBacklightControl` 发布已通过（`0634` + NLD 硬件 IRQ
+  sampler；`DSIPROBE error=0 count=9 brightness=399/349/399 software-delta=0`，需启动后手动
+  触发）；仍需处理 logical 1125×2436 与物理 1080×2400 差异、最终空闲 GOP 空屏/人工唤醒、
+  CA display 选择与背光消费端匹配。
+- **原版 IOSurface 后续**：计划、补丁（`0625`–`0634`）与实机结果见
   [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
   IOSurface 的 GPU BO 导入；`0632` 修复了 selftest 的 `IOUserClient2022` legacy
   `externalMethod` panic；后续“selftest panic”已定位为 `kebab_apfs_tool=12` 策略白名单
   不允许 `kebab_driver_test=1`（非 selftest 崩溃），selftest 在正常启动保持默认关闭、
   不作 M2 门槛；GOP capture source 2 已实现并实测到全屏 UI（2,591,997 非黑像素），但
-  source 3 原版 IOSurface ID 抓帧仍返回 95；GOP 随后被 CA blank 帧清空为最终空屏；
-  `0634` + NLD 硬件 IRQ sampler 后 `DSIPROBE` 通过（`error=0 count=9 brightness=399/349/399`）
-  并发布 `KebabBacklightControl`，最终屏幕可见性/CA display 重选/消费端匹配仍待确认；scaler 原版
-  提供者/`MaxNumLayers=1` 边界待确认。
+  source 3 原版 IOSurface ID 抓帧仍返回 95；GOP 随后被 CA blank 帧清空为最终空屏。
 - **清理**：`0699-temp-paniclog-usb.patch` 已移除；状态/帧/表面探针由 `kebab-gop-dbg`
-  门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632` 已纳入 series。
+  门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632`–`0634` 已纳入 series（492 项）。
 - **验收**：三卷 userdata、Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog 复核；
   更新 `PLAN-METAL-16K` 与交接文档。用户要求“先做完再提交”，收尾前不要提交半成品。
 
