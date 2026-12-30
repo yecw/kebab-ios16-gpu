@@ -29,6 +29,7 @@ extern "C" kmod_info_t g_kernel_kmod_info;
 extern "C" void native_legacy_display_static_init(void) __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
 extern "C" IOService *native_legacy_display_allocate(void);
 extern "C" boolean_t PE_parse_boot_argn(const char *, void *, int);
+extern kern_return_t OSKextLoadKextWithIdentifier(const char *);
 
 // Kebab boot args are already at 606/608 bytes (Darwin 22 limit). The legacy
 // display flags below are fixed for this migration candidate and are supplied
@@ -135,14 +136,34 @@ volatile uint32_t native_ufs_dpu_state = 0;
 static void kebab_gop_start_thread(void *, wait_result_t)
 {
     IOLog("KEBAB GOPDISP: start thread\n");
+    /* Reference: perseus-ios16-port/package/PerseusGopDisplay.cpp:700-706.
+     * Prelinked original display/Surface/GPU kexts must be started before we
+     * instantiate NativeLegacyDisplay; their OSMetaClass globals (e.g.
+     * IOMobileFramebufferLegacy::gMetaClass) are populated by kext start. */
+    kern_return_t kr1 = kIOReturnNotReady, kr2 = kIOReturnNotReady, kr3 = kIOReturnNotReady;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        kr1 = OSKextLoadKextWithIdentifier("com.apple.iokit.IOSurface");
+        kr2 = OSKextLoadKextWithIdentifier("com.apple.iokit.IOMobileGraphicsFamily");
+        kr3 = OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily");
+        if (kr1 == kOSReturnSuccess && kr2 == kOSReturnSuccess && kr3 == kOSReturnSuccess) break;
+        IOSleep(100);
+    }
+    IOLog("KEBAB GOPDISP: load IOSurface=0x%x IOMobileGraphicsFamily=0x%x IOGPUFamily=0x%x\n", kr1, kr2, kr3);
+
     OSDictionary *matching = OSDictionary::withCapacity(1);
     OSString *name = OSString::withCString("IOCoreSurfaceRoot");
     if (matching && name) matching->setObject(gIONameMatchKey, name);
     OSSafeReleaseNULL(name);
     IOService *surfaceRoot = matching ? IOService::waitForMatchingService(matching, 10000000000ULL) : nullptr;
     IOLog("KEBAB GOPDISP: IOCoreSurfaceRoot=%p\n", surfaceRoot);
+    const bool ready = surfaceRoot != nullptr;
     OSSafeReleaseNULL(surfaceRoot);
     OSSafeReleaseNULL(matching);
+    if (!ready) {
+        IOLog("KEBAB GOPDISP: original kext not ready; skipping NativeLegacyDisplay start\n");
+        thread_terminate(current_thread());
+        return;
+    }
 
     void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
     if (!handle) {
@@ -166,7 +187,8 @@ static void kebab_gop_start_thread(void *, wait_result_t)
         thread_terminate(current_thread());
         return;
     }
-    IOLog("KEBAB GOPDISP: GOP base=0x%llx %ux%u stride=%u\n", base, video.v_width, video.v_height, video.v_rowBytes);
+    IOLog("KEBAB GOPDISP: GOP base=0x%llx %ux%u stride=%u display=%u depth=%u rotate=%u\n",
+          base, video.v_width, video.v_height, video.v_rowBytes, video.v_display, video.v_depth, video.v_rotate);
 
     IOService *parent = IOService::getResourceService();
     IOService *nub = new IOService;

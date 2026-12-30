@@ -489,5 +489,9 @@ device:scripts/xnu-16k-compat/0003-kebab-owner-os-qsort.patch
 device:scripts/xnu-16k-compat/0004-kebab-jetsam.patch
 device:scripts/xnu-16k-compat/0005-kebab-header-guard.patch
 
+# Original display stack: rename built-in iOSurfaceAccelerator classes so original
+# AppleM2ScalerCSCDriver can load, and leave the scaler to the original kext.
+device:patches/xnu-8796-kebab/0624-kebab-orig-display-rename-builtin-scaler-and-disable-custom-start.patch
+
 # TEMPORARY diagnostic (remove after reading paniclog): dump in-memory paniclog on USB panic pump.
 device:patches/xnu-8796-kebab/0699-temp-paniclog-usb.patch
