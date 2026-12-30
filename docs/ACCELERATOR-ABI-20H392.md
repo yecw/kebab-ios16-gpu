@@ -123,3 +123,15 @@ bbox 0,0–1079,2399），5 blank；clients=7；无 panic/无 reject；watchdog 
      验证；随后 A650 对原版 IOSurface 的 GPU BO 导入与显示 fence。
   4. 保留真实 MACF/ACL/Sandbox/owner/watchdog；禁止 PAS13/`PIPAGPU`；不得把未发布对象
      探针或类注册写成 Metal 进度。
+
+## 7. 附：20H392 原版 `IOGPU` 704 字节类形状（初步）
+
+- vtable 地址点 `0xfffffe000a202468`，**214 项**（基类 168 + 46 项扩展；尾部 24B 零）。
+- 相对 `IOAcceleratorES` 的前 168 项在 `[0,1,7,14,81,82,86,87,111,141]` 不同：
+  `[7]` 为 `getMetaClass`（`0xfffffe0009d7d370`）；`[0]/[1]` 是两个 `brk #1` 桩
+  （`0xfffffe0009d7d368`/`0xfffffe0009d7d36c`）——`IOGPU` 未覆盖 non-deleting destructor，
+  不能把 `IOAcceleratorES` 的析构绑定套到它上面。
+- 可见 constructor 在 `0xfffffe0009d7d344`：调用经 GOT `0xfffffe000a1fda08` 的
+  `IOService::C2`，写入 vptr `0xfffffe000a202468`。`IOGPU` 实例大小 704。
+- 这仅是类形状记录，**未构造/发布 IOGPU 对象**；任何原版 IOGPU provider 探针需先解决
+  704 字节字段与析构/生命周期，且仍不得在插件/授权缺失时进入桌面。

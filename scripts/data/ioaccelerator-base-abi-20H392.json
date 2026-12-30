@@ -36,5 +36,27 @@
   "system_device_published": false,
   "system_metal": false,
   "original_desktop": false,
-  "derivation": "runtime OSMetaClass lookup on 20H392 (live.log); vtable scan in built prelinked kernel; constructor/destructor stubs resolved to original IOService C2/D2 through IOGPUFamily GOT (0xfffffe000a1fda08/0xfffffe000a1fda10); only metadata overrides [0,1,7]."
+  "derivation": "runtime OSMetaClass lookup on 20H392 (live.log); vtable scan in built prelinked kernel; constructor/destructor stubs resolved to original IOService C2/D2 through IOGPUFamily GOT (0xfffffe000a1fda08/0xfffffe000a1fda10); only metadata overrides [0,1,7].",
+  "iogpu_vptr": "0xfffffe000a202468",
+  "iogpu_virtual_entries": 214,
+  "iogpu_vtable_base_overrides": [
+    0,
+    1,
+    7,
+    14,
+    81,
+    82,
+    86,
+    87,
+    111,
+    141
+  ],
+  "iogpu_vtable_extra_entries": 46,
+  "iogpu_constructor": "0xfffffe0009d7d344",
+  "iogpu_destructor_slots": [
+    "0xfffffe0009d7d368",
+    "0xfffffe0009d7d36c"
+  ],
+  "iogpu_destructor_note": "both slots are brk #1 stubs; IOGPU overrides no non-deleting destructor; do not release/delete a raw IOGPU without further audit",
+  "iogpu_get_meta_class": "0xfffffe0009d7d370"
 }
