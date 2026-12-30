@@ -172,10 +172,10 @@ paths = ["README.md", "patches/xnu-8796-kebab/*wlan*"]
 inputs = ["KB2000 无线硬件及对应固件"]
 configuration = ["当前组件清单未选择无线驱动。"]
 procedure = ["核对硬件型号、固件及 20H392 接口。"]
-findings = ["现有记录未验收 Wi-Fi 或蜂窝网络。"]
+findings = ["现有记录未验收 Wi-Fi 或蜂窝网络。", "docs/BASEBAND-PLAN.md 只是计划。树内没有 kebab 基带驱动，也没有把 QcomBaseband 选进 board.toml。"]
 completion = ["实机完成联网和双向数据传输。"]
 limits = ["本阶段没有网络功能验证。"]
-next_action = ["确认板级资源和匹配的参考驱动。"]
+next_action = ["确认板级资源和匹配的参考驱动。蜂窝实施按 docs/BASEBAND-PLAN.md，且不把目录项写成已移植。"]
 [[area.evidence]]
 kind = "source"
 reference = "README.md"
