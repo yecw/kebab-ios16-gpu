@@ -2071,13 +2071,17 @@ public:
         PE_parse_boot_argn("offline-legacy-gop",&enabled,sizeof(enabled));
         if(enabled!=1)return false;
         PE_Video video={};IOService *provider=getProvider();
-        if(!provider || PE_current_console(&video) || !video.v_baseAddr ||
+        /* Kebab: DarwinBoot marks the GOP address with bit 0 as a validity flag;
+         * the panel base is video.v_baseAddr & ~0xF (KebabFramebuffer.cpp:450,
+         * 4K 10063-kebab-fphys.patch). Mask it before comparing the mapping. */
+        if(!provider || PE_current_console(&video) || !(video.v_baseAddr & ~0xFULL) ||
            !video.v_width || !video.v_height || video.v_depth!=32 || video.v_rotate ||
            video.v_width>16384 || video.v_height>16384 || video.v_rowBytes<video.v_width*4 ||
            video.v_rowBytes>UINT64_MAX/video.v_height)return false;
+        const uint64_t gopBase=video.v_baseAddr & ~0xFULL;
         IOMemoryMap *mapping=provider->mapDeviceMemoryWithIndex(0,kIOMapInhibitCache);
         if(!mapping)return false;
-        bool valid=mapping->getVirtualAddress() && mapping->getPhysicalAddress()==video.v_baseAddr &&
+        bool valid=mapping->getVirtualAddress() && mapping->getPhysicalAddress()==gopBase &&
                    mapping->getLength()==video.v_rowBytes*video.v_height;
         if(valid) {
             installBootDimensions((uint32_t)video.v_width,(uint32_t)video.v_height);
