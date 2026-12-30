@@ -1,0 +1,100 @@
+# HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
+
+用户要求：13:59 前提交代码到 GitHub，然后暂停并交接给下一个 AI。当前工作暂停，目标保持 active 但不再继续自动推进。
+
+## 1. 一句话状态
+
+**P0 崩溃已修复，原版显示栈已真正工作**：20H392 原版 `IOSurface + IOMobileGraphicsFamily + IOGPUFamily` 已预链接；`NativeLegacyDisplay` 绑定原版 `IOMobileFramebufferLegacy` 启动并注册；`backboardd`、`aggregated`、`SpringBoard` 存活；原版用户客户端完成 **25 swaps / 25 retirements**，`NativeLegacyDisplay` CPU 拷贝到 GOP 正常，前 4 帧内容扫描确认非黑（启动 logo/进度：28303 非黑像素，bbox 447,1028–633,1260）；5 帧 blank；无 panic、无 swap reject，watchdog 正常超过 240s。设备当前运行 `origdisp10dbg` 镜像，未回滚。
+
+## 2. 仓库 / 提交
+
+- **GPU 代码**：https://github.com/yecw/Adreno650 （public，`main`，commit `864a6f0`，107 files = P33 `drivers/Adreno650` 全部内容；原目录保留）。
+- **P33 设备仓库**：https://github.com/yecw/kebab-ios16-gpu （public，默认分支 `orig-display-migration`）
+  - 本地：`/Users/luminzhi/UniXNU/kebabwork/align16-20261227/p33-three-volumes-20261229/kebab-ios16-gpu`
+  - `orig-display-migration` HEAD：`82547dd` — `orig-display: fix 20H392 selector 74 supportedFrameInfo 3-arg ABI; verified swaps/retire and SpringBoard alive`
+  - 之前关键提交：`1219962`（重命名内置 IOSurfaceAccelerator 类、停内置 scaler、bridge 加载原版 kext）、`16925de`（临时 paniclog dump 诊断补丁，仍需要时保留）、`d9f0210`（mask GOP bit0）、`a28aa79`（Libm 第 7 个 math literal pool）、`93a5e8a`（step2：预链接 IOMobileGraphicsFamily + GOP archive）、`31434f9`/`aecfe87`（step1：原版 IOSurface/IOGPUFamily 与内置 surface 改名）。
+  - `main` 同步推到 `94037fe`（迁移前基线）。
+- 其他工作区文件（`HANDOFF-16K-P33.md`、`PLAN-METAL-16K.md`、`notes/orig-display-migration.md`、`maintenance/` 镜像与日志）不在 git 仓库内，仅在本地；交接以此文件为准。
+- 下一 AI 继续前先读：`HANDOFF-16K-P33.md`、`PLAN-METAL-16K.md`、`notes/orig-display-migration.md`、本文件。
+
+## 3. P0 根因与修复（关键，已实机验证）
+
+- 早期崩溃：`backboardd` 调 selector `0x4a` 后 client vptr 变成 `0xfffffe0000000000`，在 p33 `IOUserClient::callExternalMethod` 的 KEBAB `getMetaClass()` 诊断处 data abort。
+- 根因：20H392 原版 `IOMobileGraphicsFamily` 的 selector `0x4a` 路径（`0x5bff2a0` externalMethod → dispatch 表 → `0x5bfec14` → display vtable `+0x6a0` = slot 212）**只传 3 个参数**：
+  - `w1 = index`，`x2 = count*`，`x3 = key*`（structOut 64B），**没有 mask 参数，也没有初始化 x4**；
+  - x4 残留为调用链中的 client/target 指针；
+  - 原 ABI header 按其它 OS/参考写成 4 参数 `supportedFrameInfo(index, count, key, mask)`，`*mask=0` 正好把 client 对象前 4 字节（vptr 低 32 位）清零。
+- 修复：
+  - `drivers/GopFramebuffer/NativeLegacyDisplay.cpp`：`supportedFrameInfo` 改为 3 参数，去掉 mask 读写；
+  - `scripts/build-gop-legacy-display-16k.py`：slot 212 header 声明同步改为 3 参数；
+  - 参考：`refs/UniXNU-sheng/scripts/legacy-display-24A446.json` 其它 OS 为 4 参数；20H392 以 donor `0x5bfec14` 实际调用约定为准（已注释在代码/脚本中）。
+- 验证：`origdisp8dbg` 起无 panic；`origdisp9dbg` 运行 5+ 分钟（swaps 23/retire 23，watchdog beats/polls 正常，`c2[0]=1` 表示 supportedFrameInfo 已调用）；`origdisp10dbg` 运行 3+ 分钟，25 swaps / 25 retires、`SpringBoard pid=26`、`backboardd pid=56`、`aggregated pid=74` 均存活。
+
+## 4. 当前设备与镜像
+
+- 设备：kebab / SM8250 / 16K XNU 8796.141.3 / 20H392，slot b，只动 `boot_b`；serial `/dev/cu.usbmodem00011`。
+- **当前 boot_b**：`maintenance/t12-a650-origdisp10dbg/boot-t12-a650-origdisp10dbg.img`
+  - sha256 `2b0809bf09d4fe407f1faab5cfbb14c119298303567fcdf130a1db21ab72e9c0`
+  - adapted kernel `16b6bd1fd598cea6eca48dbd1c7846f3256043e612c7e553c6da52a7c165b3eb`（policy offset 31386171）
+  - raw kernel `57b274d0debf83a243a08a25099d9692fe6be4238b09377656d3aee907667b0d`
+  - 日志：`maintenance/t12-a650-origdisp10dbg/live.log`（约 13:52 停止抓取）
+- 当前设备仍在运行该镜像（无 panic，未刷回）。若掉入 panic loop，串口发 `FASTBOOT\n`；正常运行时支持 `UI?`/`PROC?`/`FWLOG? all`/`FASTBOOT`。
+- 其它镜像：
+  - `maintenance/t12-a650-origdisp9dbg/`：长跑 5 分钟验证（23 swaps/retire，watchdog 正常）。
+  - `maintenance/t12-a650-origdisp8dbg/`：首次无 panic + 3 次 swap。
+  - `maintenance/t12-a650-origdisp7dbg/`：修复前 paniclog 现场（selector 0x4a 崩溃）。
+  - `maintenance/t12-a650-pipa-pgpu15g/`：安全基线；`maintenance/t12-a650-pipa-pgpu16i/`：单次 PAS13 后离线镜像。
+  - **禁止再次触发 `PIPAGPU`/PAS13**（单次授权已用完）。
+- 参数仍是 606B 旧串（`pg=15`，未加 `fb-gpu`/debug/-v）；legacy 显示 flags 由 `KebabGopDisplay.cpp` 的 `kebab_parse_boot_argn` 默认值提供。
+
+## 5. 当前已工作链路
+
+- 预链接组件 32 个：含原版 `com.apple.iokit.IOSurface`、`IOGPUFamily`、`IOMobileGraphicsFamily` 及依赖；原版 `IOCoreSurfaceRoot` 服务生效。
+- `KebabGopDisplay.cpp`（`package/`）：
+  - 调 `OSKextLoadKextWithIdentifier` 启动 IOSurface/IOMobileGraphicsFamily/IOGPUFamily（返回均 0）；
+  - 创建 GOP nub（base 0x9c000000, 1080x2400, stride 4320）并挂到 `/arm-io/kebab-display`；
+  - 分配/启动 `NativeLegacyDisplay`；`preModLoad/postModLoad` 注册 metaclass；
+  - 使用 `kebab_parse_boot_argn` 提供 legacy flags（register/pm/phase/validate/transfer/cpu-present/gop/vsync=60…）。
+- 去掉了内置 framebuffer 启动（`KebabFramebuffer` 类已改名 `KebabMobileFramebuffer/KebabAppleCLCD/KebabMobileFramebufferUserClient`），自定义 scaler 类已改名 `KebabM2ScalerService/KebabScalerClient` 且不启动。
+- `NativeLegacyDisplay` 使用原版 `IOMobileFramebufferLegacy` 生命周期与 vtable，`startHardware` 绑 GOP，CPU 拷贝呈现；原版 `IOMobileFramebufferUserClient` 接受 FDR/backboardd/aggregated 等客户端。
+- 注意：原版类继承链实际为 `IOMobileFramebufferLegacy : IOMobileFramebufferService : IOMobileFramebuffer : IOService`；ABI header 仍按 `: IOService` 生成，但父 gMetaClass 绑定到原版 Legacy（metaCast 到 IOMobileFramebuffer 正常工作）。修改 ABI 时务必核对原版调用约定，不能只照其它 OS 参考。
+
+## 6. 仍存在的临时诊断（下一 AI 清理/注意）
+
+1. `patches/xnu-8796-kebab/0699-temp-paniclog-usb.patch` 仍在 `patches/xnu/series`（commit `16925de`）：panic 时自动 dump paniclog 到 USB；便于继续抓崩溃，收尾前删除。
+2. `package/KebabGopDisplay.cpp` 有较长的状态线程（10–240s 每 10s 输出 swaps/retire/content/blank/c2 等）、client vptr 诊断、frame/retire 日志；部分为临时探针。
+3. `drivers/GopFramebuffer/NativeLegacyDisplay.cpp` 末尾的 `frameProbes < 4` 像素扫描是临时 P1 遥测；下一轮建议改成扫描后段帧（如 normal frame 5/8/12/16/20/24/28）以确认 SpringBoard 全屏 UI 内容。
+4. 当前 `origdisp10dbg` 日志证明前 4 个非黑帧是 boot logo/进度条；后 16 个正常帧尚未扫描内容（5 个 blank 之外）；SpringBoard/backboardd/aggregated 已存活，桌面可能已显示，需后续帧扫描/人工确认。
+
+## 7. 后续任务（按优先级，来自 PLAN-METAL-16K M2）
+
+1. **P1 显示收尾**
+   - 扩展帧内容扫描到后段帧，确认 SpringBoard UI 全屏内容；如需，人工确认屏幕。
+   - 处理 logical 1125x2436 与物理 1080x2400 的差异（当前 display 报 1080x2400；参考 Perseus 用 logical+DPU scaling，当前 CPU-only GOP 无缩放；p33 ADT 有 `display-scale=3`，需要评估是否用 CPU 缩放/接受物理尺寸）。
+   - 恢复/保留 native backlight 控制：`KebabFramebuffer` 未启动导致 `kebab_native_backlight_start()`/`kebab_native_backlight_bind()` 未调用，`KebabBacklightControl`/BrightnessControl 未发布；面板目前应保持 firmware 默认亮度；参考 `package/KebabNativeDsiProbe.h`、`KebabNativeBacklightService.h`、patch 0435/0436，独立启动并绑定到 NativeLegacyDisplay。
+   - 评估/清理仍注册的内置 `KebabSurfaceRoot`（目前只注册未用；`KEBAB SURF: KebabSurfaceRoot registered`），确保 M2“整套替换”干净；内置 `KebabSoftwareScaler` 未启动。
+2. **P1 A650 GPU/Metal 接入原版 IOGPUFamily（当前最大未完成项）**
+   - 原版 `IOGPUFamily` 已预链接，但尚无 `IOAcceleratorES`/`AGXAccelerator` 或 A650 服务挂到原版 display；`pg=15` 启动路径不发布 accelerator。
+   - 参考：Perseus `package/PerseusGopDisplay.cpp:805+` 在 NativeLegacyDisplay 启动后分配 `native_adreno_accelerator_allocate()` / offline accelerator、设置 `MetalPluginName` 等属性、`attach(display)`、`registerService`；kebab 侧有 `drivers/Adreno650/NativeAdrenoAccelerator.cpp`（`AGXAccelerator : IOAcceleratorES`）、`package/gpu-pipa/GpuProbe.cpp`、`gpu-port-support.cpp`、`build-gpu-pipa-16k.py`、Adreno650 仓库。
+   - 目标：把 A650 GPU + Metal 接到原版 `IOMobileFramebuffer`/`IOGPUFamily`/`IOAcceleratorES`；`PLAN-METAL-16K` M2 不允许改校验/造记录/桩接。
+3. **P2 收尾/合规**
+   - 删除临时 paniclog 补丁、frame/status/vptr 探针；保留真实 MACF/ACL/Sandbox/owner/watchdog。
+   - 复核三卷 userdata、Preboot/加密 Data、`SpringBoard` 可恢复性、MACF/ACL/watchdog 长跑（>230s）。
+   - 更新 `notes/orig-display-migration.md`、`PLAN-METAL-16K.md`、`HANDOFF-16K-P33.md`；用户要求“先做完再提交”，所以收尾前不要提交半成品；所有代码最终同步 GitHub `yecw/kebab-ios16-gpu`（默认分支 `orig-display-migration`）与 `yecw/Adreno650`。
+
+## 8. 构建 / 刷机 / 日志命令（本地）
+
+```sh
+P33=/Users/luminzhi/UniXNU/kebabwork/align16-20261227/p33-three-volumes-20261229
+cd /Users/luminzhi/UniXNU/UniXNU-main
+export LC_ALL=C PATH="/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin:$PATH" UNIXNU_NO_PRAM=1 JOBS=10
+unset UNIXNU_XNU_COMMIT XNU_NATIVE_PAN
+export UNIXNU_UNIQUE_CHIP_ID="$(cat /Users/luminzhi/UniXNU/secrets/UNIXNU_UNIQUE_CHIP_ID)"
+python3 -B unixnu build kernel -D "$P33/kebab-ios16-gpu" --out "$P33/out-gpu" --kernelcache /Users/luminzhi/UniXNU/kebabwork/ipsw16/kernelcache20H392.macho
+# adapt: maintenance/t12-a650-origdisp10dbg 内脚本调用 adapt-watchdog-sandbox-policy.py
+# pack: mk-arg-boot.py --name ... --kernel <adapted> --adt maintenance/a650-gmu-test/kernel.macho.adt --args "<606B args> pg=15"
+```
+
+- 构建日志：`$P33/build-origdisp-step2*.log`；live 日志：`maintenance/t12-a650-origdisp*/live.log`。
+- 刷写纪律：只刷 `boot_b`；小镜像可 `fastboot reboot`；不要刷 userdata/大镜像；失败不要提前回滚，先保现场。
+- 目标/计划状态：用户已要求暂停；下一个会话继续前先 `get_goal`/确认是否恢复（目标未完成）。禁止 PAS13/PIPAGPU。
