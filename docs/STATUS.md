@@ -1,3 +1,10 @@
+## 2026-12-30 · GNSS / QMI / SNS 计划
+
+[GNSS-QMI-SNS-PLAN.md](GNSS-QMI-SNS-PLAN.md) 已记录 kebab GNSS、QMI/QRTR 与 SNS/SLPI
+的分阶段计划。这三项仍未资格化。`locationd` 存活、CoreLocation 等待日志、QMI
+服务注册或 SNS IRQ 都不是定位、QMI 功能或传感器数据。历史 4K locationd 数据库
+I/O 记录保持原样，不作为当前 16K GNSS 资格。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的
