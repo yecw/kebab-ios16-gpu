@@ -95,6 +95,9 @@ defines = { ENABLE_SECUREBOOT = 0, DEVICE_MODEL = 0 }
 # Apple device tree for the kebab board. The hardware values come from this
 # device's own firmware: MADT (GICv3 0x17A00000 / 0x17A60000), MemoryMapLib
 # (DRAM base 0x80000000), and the UFS host controller measured at 0x01D84000.
+# dts/kebab.dts records the same board values for the official layout, but it
+# is not the production generator. Keep this format-1 tool until DTS compile
+# and ADT comparison are qualified. See docs/OFFICIAL-LAYOUT-MIGRATION.md.
 [payload.adt]
 tool = "scripts/make-kebab-adt.py"
 # Our unit is the 8 GiB SKU: DRAM is [0x80000000,0xBBB00000) + [0xC0000000,0x180000000)

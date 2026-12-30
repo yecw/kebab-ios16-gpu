@@ -1,5 +1,10 @@
 # 仓库整理与规范差距
 
+2026-12-30：16K 设备仓仍不是官方 UniXNU 布局。对照清单、本轮可改项和必须等待
+DTS / `unixnu` / Mac 构建 / 实机复验的步骤，见
+[OFFICIAL-LAYOUT-MIGRATION.md](OFFICIAL-LAYOUT-MIGRATION.md)。
+布局迁移不是资格化里程碑。下表继续记录未完成差距，不因补模板文件改写。
+
 2026-12-27 更新。16 KiB 的 [format 2 内核入口](16K-FORMAT2-20261227.md)
 使用 [有序清单](../patches/xnu/series) 和 [设备移植记录](../porting.toml)。
 主仓还需同批 20H392 profile。[P3.1](16K-P31-20261227.md) 在设备仓内提供
@@ -27,7 +32,7 @@ Darwin 22 加载器，XnuPrelink 复用已有 GFander 目录。下表保留原�
 | --- | --- |
 | `board.toml` | 仍为旧格式与早期 standalone 入口；需将真实 prelink/OS profile/组件输入迁入新格式，并从全新目录构建、上机复验 |
 | `porting.toml` / Porting record CI | 尚未建立完整结构化记录与已通过的官方工作流；本文和 JSON 收据不能冒充该检查 |
-| 板级 DTS / SoC 分层 | 当前仍有本机 ADT 生成与有序补丁路线；共享 SoC、设备 DTS 和组件边界迁移需单独验证 |
+| 板级 DTS / SoC 分层 | 生产路径仍是 `scripts/make-kebab-adt.py`。即使补入 `dts/kebab.dts`，在编译并与当前 ADT 对照前也不是生产生成器。共享 SoC、设备 DTS 和组件边界迁移需单独验证 |
 | `patches/xnu/series` | 当前回放器实际使用 `patches/xnu-8796-kebab/` 的文件名排序；不能改路径后不更新并验证生产构建入口 |
 | 驱动组件 | `drivers/` 有 CPU/控制台子模块，其他部分仍通过补丁内建；跨仓组件化及版本固定不等于当前已全部完成 |
 | 固定输入和复现 | 已有源码逐文件回放、构建及实机收据；完整 SDK/KDK/供体/工具链和私有设备配置仍需独立准备，统一新环境构建入口未验收 |
