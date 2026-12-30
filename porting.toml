@@ -185,14 +185,14 @@ result = "网络功能仍缺完整实机验收。"
 id = "audio"
 status = "planned"
 components = []
-paths = ["README.md", "patches/xnu-8796-kebab/*audio*"]
+paths = ["README.md", "docs/AUDIO-PLAN.md", "patches/xnu-8796-kebab/*audio*"]
 inputs = ["KB2000 音频硬件和路由"]
 configuration = ["当前组件清单未选择音频驱动。"]
 procedure = ["核查板级编解码器和音频路由。"]
-findings = ["现有记录未验收音频。"]
+findings = ["现有记录未验收音频。", "已有 docs/AUDIO-PLAN.md。树内仍无音频驱动，喇叭播放与麦克风采集均未资格化。"]
 completion = ["通过实机播放与录音验证。"]
 limits = ["内核构建不覆盖音频功能。"]
-next_action = ["寻找同硬件与供体版本的参考实现。"]
+next_action = ["显示收尾后按 docs/AUDIO-PLAN.md 盘点 20H392 供体音频组件与本机硬件。"]
 [[area.evidence]]
 kind = "source"
 reference = "docs/16K-BRING-UP-20261203.md"
