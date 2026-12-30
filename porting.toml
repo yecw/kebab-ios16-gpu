@@ -182,6 +182,27 @@ reference = "README.md"
 result = "网络功能仍缺完整实机验收。"
 
 [[area]]
+id = "bluetooth"
+status = "planned"
+components = []
+paths = ["docs/BLUETOOTH-PLAN.md", "docs/BLUETOOTH-DEFERRED-20261031.md", "docs/BLUETOOTH-BRINGUP-20261031.md", "patches/xnu-8796-kebab/0292-*", "patches/xnu-8796-kebab/0298-*", "patches/xnu-8796-kebab/0310-*", "patches/xnu-8796-kebab/0314-*", "scripts/tests/run-bt-*.py"]
+inputs = ["SM8250 QCA6390/Hastings，板型 19805，SE6 UART，pm8150_s6/s5 与 pm8150a_s8"]
+configuration = ["当前 20H392 prelink roots 未选择蓝牙 kext。components.toml 中的 QcaBluetooth 绑定 iPadOS 27，本板未 include。"]
+procedure = ["先完成物理可用 SpringBoard 资格，再按 docs/BLUETOOTH-PLAN.md 的 P0 至 P5 推进。"]
+findings = ["历史 4K 收据只覆盖固件只读、SE6 时钟、内部 UART、Command DB 与 SMEM/TCSR。当前 16K 分支尚未复验这些前置。"]
+completion = ["原版栈完成真实扫描、连接、载荷传输、冷启动和错误恢复。"]
+limits = ["蓝牙无线功能仍不可用。UART 回环、服务注册或 bluetoothd 存活都不算完成。实现仍延期到物理可用 SpringBoard 之后。"]
+next_action = ["保持本计划。未获所有者改口前不开始驱动实现，不把历史 4K 证据继承为当前 16K 资格。"]
+[[area.evidence]]
+kind = "source"
+reference = "docs/BLUETOOTH-PLAN.md"
+result = "计划已写明目标、历史与当前证据分层、硬件路径、20H392 软件路径和分阶段验收。蓝牙仍未实现。"
+[[area.evidence]]
+kind = "source"
+reference = "docs/BLUETOOTH-DEFERRED-20261031.md"
+result = "历史延期边界：无线功能不可用，前置证据已归档。"
+
+[[area]]
 id = "audio"
 status = "planned"
 components = []

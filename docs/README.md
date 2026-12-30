@@ -45,6 +45,7 @@
 
 | 文档 | 用途 |
 | --- | --- |
+| [BLUETOOTH-PLAN.md](BLUETOOTH-PLAN.md) | 当前详细实施计划。实现仍延期到物理可用 SpringBoard 之后；历史 4K 前置不得继承为 16K 资格 |
 | [BLUETOOTH-BRINGUP-20261031.md](BLUETOOTH-BRINGUP-20261031.md) | 阶段范围与证据；当前延期边界以 BLUETOOTH-DEFERRED 为准 |
 | [BLUETOOTH-DEFERRED-20261031.md](BLUETOOTH-DEFERRED-20261031.md) | 阶段范围与证据；当前延期边界以 BLUETOOTH-DEFERRED 为准 |
 | [BLUETOOTH-FIRMWARE-20261031.md](BLUETOOTH-FIRMWARE-20261031.md) | 阶段范围与证据；当前延期边界以 BLUETOOTH-DEFERRED 为准 |
