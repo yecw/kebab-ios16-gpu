@@ -145,7 +145,7 @@ bbox 0,0–1079,2399），5 blank；clients=7；无 panic/无 reject；watchdog 
      不一致；发布 accelerator 后，插件可能因 selector/ABI 不匹配而无法创建设备。
   3. 因此当前只保留“未发布对象构造”证据；在 M4 授权、ABI v2/插件安装与 trust 方案明确前，
      不 attach/register、不把插件装入桌面。
-- 离线兼容性审计已单列：`docs/METAL-PLUGIN-COMPAT-20H392.md`（P33 驱动 transport/
+- M4 交付/trust 方案与授权清单见 `docs/M4-PLUGIN-DELIVERY-PLAN.md`。离线兼容性审计已单列：`docs/METAL-PLUGIN-COMPAT-20H392.md`（P33 驱动 transport/
   ABI v2/BO_IMPORT/Submit 回退与插件契约对照；插件交付/信任仍为阻塞）。下一步需要
   M4 组合授权与 rootfs/addon/trust 方案，再完成 IOGPU 704 ABI/provider 审计与 A650
   BO 导入。

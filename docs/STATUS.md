@@ -1,3 +1,26 @@
+## 2026-12-30 · M2 原版显示栈候选（`orig-display-migration` 分支）
+
+> 分支实机记录，不替代 0609/M4 公开资格；M4/Metal 仍未执行。
+
+- 原版 `IOSurface` + `IOMobileGraphicsFamily` + `IOGPUFamily` 预链接；内置
+  `KebabSurfaceRoot`/`KebabSoftwareScaler` 不再编译/发布；`NativeLegacyDisplay` 绑定 GOP
+  CPU 呈现。干净候选 `origdisp17m2final`：SpringBoard pid=26 `state=2 checkin=1`、
+  无 panic；`0633` GOP source 2 抓帧在 `origdisp19gopcap3` 实测全屏 UI
+  `nonblack=2591997 bbox=0,0-1079,2399`，随后 CA blank 帧使空闲 GOP 为空。
+- `0634` + 硬件 INTID115 IRQ sampler：`origdisp20vblank5` 上 `DSIPROBE` 通过
+  （`error=0 count=9 power=9c brightness=399/349/399 id=a5/5/1 software-delta=0`），
+  `KebabBacklightControl` 已发布；fresh boot 复验成功，需每次启动后执行 `DSIPROBE`。
+  最终空闲屏幕可见性、背光消费端匹配、CA display 行为与人工目视仍待确认。
+- 可选 selftest 的“后续 panic”已定位为 APFS tool=12 策略冲突（非 selftest 崩溃）；
+  正常启动默认关闭。GOP 抓帧/背光/显示证据见
+  [M2-CLEAN-QUALIFICATION.md](M2-CLEAN-QUALIFICATION.md) 与
+  [IOSURFACE-MIGRATION.md](IOSURFACE-MIGRATION.md)。
+- M4 插件交付/trust/M4 授权清单见
+  [M4-PLUGIN-DELIVERY-PLAN.md](M4-PLUGIN-DELIVERY-PLAN.md)；已离线准备含插件 CDHash
+  `0abd6e00…` 的 3 模块 owner trust bundle（原 Apple 2 模块逐字节不变，sha256
+  `e5fe8b99…`，未刷写）；当前未安装插件、未发布 accelerator、未放宽
+  MACF/ACL/Sandbox/owner/watchdog，未触发 PAS13/`PIPAGPU`。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的

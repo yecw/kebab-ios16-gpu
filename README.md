@@ -12,7 +12,8 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
 > `origdisp19gopcap3` 与 DCS/背光资格 `origdisp20vblank5`（`0625`–`0634`；
 > 临时 `0699` 已移除、探针默认关闭）；M2 判定见
 > [`docs/M2-CLEAN-QUALIFICATION.md`](docs/M2-CLEAN-QUALIFICATION.md)，IOSurface 细节见
-> [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。
+> [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)，M4 交付/信任方案与授权清单见
+> [`docs/M4-PLUGIN-DELIVERY-PLAN.md`](docs/M4-PLUGIN-DELIVERY-PLAN.md)。
 
 ## 当前状态（`orig-display-migration`）
 

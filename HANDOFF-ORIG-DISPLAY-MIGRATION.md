@@ -1,5 +1,24 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 21:50 更新 — DCS fresh-boot 复验、CA 因果核对与 M4 授权清单
+
+- fresh boot `origdisp20vblank5`：DSIPROBE 前 `CA ARRAY index=0`/display-index=0
+  software-path=1 已存在；DSIPROBE 仍 `error=0 count=9 brightness=399/349/399
+  software-delta=0` 并发布 BrightnessControl，CA index 不变。CA 选择非发布引起；20s 无
+  userland 亮度请求，原 BACKLIGHT DISPLAY ready 仍 0，最终空闲 GOP blank。
+- 新增 `docs/M4-PLUGIN-DELIVERY-PLAN.md`：M4 插件交付/trust/加速器发布方案（参考
+  gts7xlwifi/sheng GPU addon、owner trust、trust-append-module）与需要用户授权的清单
+  （addon/Data 写入、trust 追加、受控 M4 启动、回退/保留）。当前未安装插件、未改
+  trust/rootfs/Data、未发布 accelerator。
+- 设备运行 origdisp20vblank5；三卷/加密 Data/Preboot 未改；禁止 PAS13/PIPAGPU。下一步
+  等待用户确认 M4 方案授权，或继续显示收尾（人工唤醒/可见性、logical、source 3）。
+
+- 另已离线准备 3 模块 owner trust bundle（原 Apple 2 模块逐字节不变 + 插件 CDHash
+  `0abd6e00…`，sha256 `e5fe8b99…`，位于 `maintenance/t12-a650-m4prep/`，**未刷写**）；
+  `adrenoprobed`/addon payload 尚未构建，`mk-arg-boot.py` 尚未接入。M4 仍需授权。
+
+
+
 ## 2026-12-30 21:40 更新 — DCS 资格通过并发布 BrightnessControl
 
 - 0634 + bridge NLD 硬件 IRQ sampler（INTID115，8ms，`KebabVblankStep`）：候选

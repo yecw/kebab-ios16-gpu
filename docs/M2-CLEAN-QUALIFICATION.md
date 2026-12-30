@@ -104,10 +104,14 @@ KEBAB DSIPROBE: end;
   `KebabAppleCLCD` 未启动，`kebab_fb_vblank_snapshot()` 读到 mode=0 且 INTID115 IRQ 未开启；
   0634 用原版 NLD 的硬件 IRQ 观察补齐该门槛，未放宽检查条件。
 - 发布后观察：`UI?` 多数为 `state=2 checkin-completed=1`（偶发瞬时 `state=1`），
-  SpringBoard/backboardd/aggregated 存活，无 panic；`BBOARD?` 出现 `CA display-index=0
-  software-path=1 current=1`（原先 current 为 display-index=3），原 IOMFB 观察器的
-  `BACKLIGHT DISPLAY ready` 仍为 0；最终空闲 GOP 仍为 blank。是否正常自动锁屏/背光消费者
-  匹配/CA display 重选需后续人工唤醒与 IORegistry 核对。
+  SpringBoard/backboardd/aggregated 存活，无 panic；原 IOMFB 观察器的
+  `BACKLIGHT DISPLAY ready` 仍为 0；最终空闲 GOP 仍为 blank；发布后 20s 串口未见
+  userland `KEBAB BRIGHTNESS` 请求日志。
+- 因果核对（fresh vblank5 启动，未执行 DSIPROBE 时先查 `BBOARD?`）：启动后已出现
+  `CA ARRAY active=4 index=0` 与 `display-index=0 ... software-path=1`；执行 DSIPROBE
+  并发布背光后仍为 index=0。因此该 CA display 选择是启动后的 CA 状态，**不是 DCS/背光
+  发布引起**；其与空闲/桌面状态的关系、最终空屏是自动锁屏还是背光消费端未匹配，仍需
+  人工唤醒与 IORegistry 核对。
 - 注意：`DSIPROBE` 是每次启动后需手动触发的既有维护命令；重建后 BrightnessControl 不会
   自动发布，需重新执行 `DSIPROBE`（或后续设计受控的启动资格流程，未自创）。
 
@@ -182,15 +186,18 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
    - P33 `Adreno650` ABI version 2 与插件一致，但缺少 NativeMetal v2 可选 manifest/status
      扩展（方法 19–21）；预期插件回退到方法 5 `Submit`，未实机验证；
    - 因此未发布 accelerator、未把插件装入桌面，M4 仍需受控授权。驱动/插件兼容性
-     细目见 [`METAL-PLUGIN-COMPAT-20H392.md`](METAL-PLUGIN-COMPAT-20H392.md)。
+     细目见 [`METAL-PLUGIN-COMPAT-20H392.md`](METAL-PLUGIN-COMPAT-20H392.md)；交付/trust/M4
+     授权清单见 [`M4-PLUGIN-DELIVERY-PLAN.md`](M4-PLUGIN-DELIVERY-PLAN.md)。
 2. 原版 `IOGPU` 704 字节 ABI 与 provider/生命周期；当前只记录了类形状（见
    `docs/ACCELERATOR-ABI-20H392.md` 第 7 节），不能套用旧 736 参考。
 3. A650 对原版 IOSurface 的 GPU BO 导入与显示 fence；原版 IOSurface 整数 ID 抓帧
    （source 3，仍返回 95）。
 4. 最终空屏/背光：DCS 资格与 `KebabBacklightControl` 发布已通过（0634 + 硬件 IRQ
-   sampler；需启动后执行 `DSIPROBE`）；仍需确认最终空闲空屏是正常自动锁屏还是背光/
-   CA display 重选（发布后 `CA display-index=0 software-path=1`、原 `BACKLIGHT DISPLAY
-   ready` 仍 0、GOP 最终 blank）；必要时设计受控的启动资格流程（不自创）并做人工唤醒确认。
+   sampler；fresh boot 复验成功；需启动后执行 `DSIPROBE`）；仍需确认最终空闲空屏是正常
+   自动锁屏还是背光消费端未匹配（`CA display-index=0 software-path=1` 在未执行 DSIPROBE
+   的 fresh boot 上也已存在，非发布引起；原 `BACKLIGHT DISPLAY ready` 仍 0、GOP 最终
+   blank、20s 未见 userland 亮度请求）；必要时设计受控的启动资格流程（不自创）并做人工
+   唤醒确认。
 5. selftest 独立维护 profile 设计（tool=12 白名单不允许 driver_test）、logical
    1125×2436、人工 UI 目视确认。
 
