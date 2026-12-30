@@ -474,7 +474,7 @@ device:patches/xnu-8796-kebab/0619-kebab-pipa-gpu-probe.patch
 device:patches/xnu-8796-kebab/0620-kebab-pipa-gpu-irq.patch
 # Original display-stack migration: rename the in-tree surface class names so the
 # original 20H392 IOSurface/IOGPUFamily classes can be prelinked without a
-# duplicate-class panic (built-in service keeps the IOCoreSurfaceRoot name).
+# duplicate-class panic. 0622 then releases the IOCoreSurfaceRoot service name.
 device:patches/xnu-8796-kebab/0621-kebab-orig-display-rename-builtin-surface-classes.patch
 device:patches/xnu-8796-kebab/0622-kebab-orig-display-release-builtin-surface-service-name.patch
 # Original display-stack migration: rename the inactive built-in framebuffer classes so
@@ -495,3 +495,10 @@ device:patches/xnu-8796-kebab/0624-kebab-orig-display-rename-builtin-scaler-and-
 
 # TEMPORARY diagnostic (remove after reading paniclog): dump in-memory paniclog on USB panic pump.
 device:patches/xnu-8796-kebab/0699-temp-paniclog-usb.patch
+
+# Original IOSurface follow-up: stop publishing the built-in surface root,
+# reject capture of built-in KebabSurface IDs, and point self-test/manifest
+# at the original IOCoreSurfaceRoot / IOMobileFramebuffer providers.
+device:patches/xnu-8796-kebab/0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch
+device:patches/xnu-8796-kebab/0626-kebab-orig-iosurface-reject-builtin-surface-capture.patch
+device:patches/xnu-8796-kebab/0627-kebab-orig-iosurface-selftest-original-roots.patch
