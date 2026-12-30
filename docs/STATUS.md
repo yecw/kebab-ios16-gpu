@@ -12,7 +12,9 @@
   `KebabBacklightControl` 已发布。`0635` AppleARMBacklight 身份 + 显示 start 后自动 DCS
   （`origdisp22bkl2`）：`impersonate=1 conforms=1`，CoreBrightness 实际发出
   `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用到 DCS51；当前空闲请求
-  0 nits、GOP 最终 blank。人工唤醒/屏亮/亮度滑块、CA display 状态与人工目视仍待确认。
+  0 nits、GOP 最终 blank。人工唤醒/屏亮/亮度滑块、CA display 状态与人工目视仍待确认；显示时钟 `DCLKTEST`
+  通过（`error=0 restored=1`，divider 300→200→300、帧计数 25600→25609、无软件
+  fallback、无 PLL/电压写）。
 - 可选 selftest 的“后续 panic”已定位为 APFS tool=12 策略冲突（非 selftest 崩溃）；
   正常启动默认关闭。GOP 抓帧/背光/显示证据见
   [M2-CLEAN-QUALIFICATION.md](M2-CLEAN-QUALIFICATION.md) 与

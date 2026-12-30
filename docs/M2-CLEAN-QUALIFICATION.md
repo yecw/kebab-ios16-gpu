@@ -150,6 +150,22 @@ KEBAB DSIPROBE: end;
 - 该候选无需手动 `DSIPROBE`（自动资格在用户态前完成）；`origdisp20vblank5` 的手动路径
   仍保留为历史对照。
 
+### 2.4 显示时钟 DCLKTEST（`origdisp22bkl2`）
+
+在 `origdisp22bkl2` 上串口执行既有 `DCLKTEST`：
+
+```
+KEBAB DCLKTEST: result error=0 restored=1 cfg=100403/100405/100403 cmd=0/0 frames=25600/25600/25608/25609 writes=6 irq=23091/23100/23102 software-delta=0; nominal divider change, no PLL/voltage writes
+KEBAB DCLKTEST: end;
+```
+
+- 验证 MDP 时钟 divider 300→200→300 MHz 的寄存器读写/等待、低时钟期间帧计数推进
+  (`25600 → 25608`)、恢复后帧计数继续 (`25609`)，真实硬件 IRQ 计数推进
+  (`23091/23100/23102`)，无软件 fallback，6 次写，未改 PLL/电压。
+- DCLKTEST 后 `UI?` 仍 SpringBoard `state=2 checkin-completed=1`，backboardd/
+  aggregated 存活，无 panic；GOP 仍 blank（背光 0 nits/息屏）。
+- 该项不属于原始 M2 显示依赖表，但补强了原版显示栈的时钟/IRQ 资格证据。
+
 ## 3. 可选 selftest 结果与已知问题
 
 ### 3.1 先前的“selftest 后续 panic”已定位为 APFS tool 策略冲突
@@ -209,6 +225,7 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
 | 后段帧与 UI | `origdisp14clean`/`origdisp16agx` source 扫描帧 #14–#16 全屏 UI 2.56M/2.59M 非黑像素；`origdisp19gopcap3` GOP source 2 抓帧实测全屏 UI `2591997` 非黑像素 bbox 0,0–1079,2399；SpringBoard state=2 | 通过（自动像素证据 + checkin；未人工目视；随后 CA blank 帧使最终空闲态为空屏，见 §2.1） |
 | capture source 2/3 | source 3 仍返回 95；source 2 改接原版 `bootMapping` 后可用，能抓 GOP 全屏 UI 与 blank 状态（0633） | 通过（source 2 GOP 抓帧；source 3 原版 IOSurface ID 仍待实现） |
 | DCS 资格 / 背光服务 | `origdisp20vblank5`（手动 DSIPROBE）与 `origdisp22bkl2`（自动 DCS，0635 AppleARMBacklight 身份）：真实硬件 IRQ mode=1、无软件 fallback、`error=0 count=9 brightness=399/349/399`、发布 `native backlight-control`；CoreBrightness 实际发出 `service input=0 unit=nits-Q16.16 target=0 error=0`（DCS 应用成功） | 通过（消费端匹配已由真实请求证实；最终屏幕可见性/人工唤醒与亮度滑块待确认） |
+| 显示时钟 / 硬件 IRQ | `DCLKTEST error=0 restored=1`：divider 300→200→300、帧计数 25600→25609、IRQ 23091→23102、无软件 fallback、6 次写、无 PLL/电压 | 通过（补充资格；非原始 M2 门槛） |
 
 **M2 显示依赖判定：达到干净候选门槛**（仍非 M4/Metal 完成；selftest 可选项目前不可用）。
 

@@ -74,6 +74,8 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   CoreBrightness 实际发出 `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用到
   DCS51（`origdisp22bkl2`）。仍需人工唤醒/屏亮与亮度滑块确认、logical 1125×2436 与物理
   1080×2400 差异、最终空闲 GOP 空屏/CA display 状态核对。
+  显示时钟 `DCLKTEST` 已通过（`error=0 restored=1`，divider 300→200→300、帧计数
+  推进、无软件 fallback、无 PLL/电压写）。
 - **原版 IOSurface 后续**：计划、补丁（`0625`–`0635`）与实机结果见
   [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
   IOSurface 的 GPU BO 导入；`0632` 修复了 selftest 的 `IOUserClient2022` legacy

@@ -11,6 +11,11 @@
   **CoreBrightness 发出 `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用
   DCS51**。当前空闲请求 0 nits、GOP 最终 blank；人工唤醒/屏亮/亮度滑块待确认；
   BACKLIGHT LOADER/DISPLAY observer 仍读原 IOMFB globals 为 0。
+
+- `DCLKTEST` 于 `origdisp22bkl2` 通过：`error=0 restored=1`，divider 300→200→300、
+  帧计数 25600→25609、IRQ 23091→23102、software-delta=0、6 次写、无 PLL/电压写；
+  测试后 UI state=2、无 panic。M4 仍等待授权。
+
 - 设备运行 `origdisp22bkl2`；未发布 accelerator/插件、未改 M4 trust/Preboot/Data；禁止
   PAS13/PIPAGPU。
 
