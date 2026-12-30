@@ -1,3 +1,7 @@
+## 2026-12-30 · 喇叭与麦克风计划
+
+已新增 [AUDIO-PLAN.md](AUDIO-PLAN.md)。喇叭播放和麦克风采集仍未资格化。`coreaudiod` 存活、IOAudio 服务注册或音量 HUD 都不是这两项验收。本条不改写下列历史资格原文。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的
