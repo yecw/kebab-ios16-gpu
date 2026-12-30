@@ -80,7 +80,11 @@ public:
 for i in range(168, 338):
     if i == 184: abi_hdr += ' virtual bool isMainDisplay();\n'
     elif i == 188: abi_hdr += ' virtual IOReturn getDotPitch(uint32_t *);\n'
-    elif i == 212: abi_hdr += ' virtual IOReturn supportedFrameInfo(uint32_t,uint32_t *,char *,uint32_t *)=0;\n'
+    # 20H392 selector 0x4a dispatch (IOMobileGraphicsFamily 0x5bfec14) passes
+    # exactly index (w1), count (x2), key (x3); it does not set x4, so the
+    # 4-argument (…, uint32_t *mask) form from newer ABIs would read the
+    # caller's target/client pointer as mask and corrupt the user client.
+    elif i == 212: abi_hdr += ' virtual IOReturn supportedFrameInfo(uint32_t,uint32_t *,char *)=0;\n'
     elif i == 246: abi_hdr += ' virtual void getDisplayDimensions(uint32_t *,uint32_t *);\n'
     elif i == 274: abi_hdr += ' virtual bool startHardware();\n'
     elif i == 276: abi_hdr += ' virtual void kickSwapQueue();\n'

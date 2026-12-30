@@ -1729,6 +1729,18 @@ public:
         }
         __asm__ volatile("dsb sy" ::: "memory");
         {uint64_t copyEnd;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(copyEnd));native_legacy_copy_timing_observed(copyEnd-copyStart,stored);}
+        // TEMPORARY P1 telemetry: prove the CPU-presented frames carry real UI pixels.
+        {
+            static unsigned frameProbes = 0;
+            if (frameProbes < 4) {
+                uint64_t scan[5] = {};
+                if (native_legacy_frame_scan(reinterpret_cast<const void *>(source->getVirtualAddress()), source->getLength(),
+                        sourceStride, width, height, scan)) {
+                    native_legacy_frame_observed(0, scan[0], scan[1], scan[2], scan[3], scan[4]);
+                    frameProbes++;
+                }
+            }
+        }
         OSSafeReleaseNULL(source);transferred=true;countFormat(8);obsPath(4);
         native_legacy_transfer_observed(kIOReturnSuccess,request,length);
         finishTransfer(request,false,mach_absolute_time());
@@ -2039,12 +2051,13 @@ public:
         if(!data || data->getLength()!=sizeof(*pitch))return kIOReturnBadArgument;
         memcpy(pitch,data->getBytesNoCopy(),sizeof(*pitch));return kIOReturnSuccess;
     }
-    // Selector 74: advertise the 3 FrameInfo keys that map 1:1 to SwapInfo & doSwapInfoNotify
-    // with *mask=0 (*flags=0 -> classic OSAsyncReference64 transport). Gate with legacy-frame-info=0/1.
-    IOReturn supportedFrameInfo(uint32_t index,uint32_t *count,char *key,uint32_t *mask) override {
+    // Selector 74: advertise the 3 FrameInfo keys that map 1:1 to SwapInfo & doSwapInfoNotify.
+    // 20H392's user-client dispatch (IOMobileGraphicsFamily 0x5bfec14) passes only
+    // (index, count, key); unlike newer ABIs there is no mask argument in x4.
+    IOReturn supportedFrameInfo(uint32_t index,uint32_t *count,char *key) override {
         native_legacy_c2_stats[0]=native_legacy_c2_stats[0]+1;
-        if(!count || !key || !mask)return kIOReturnBadArgument;
-        *count=0;*mask=0;bzero(key,64);
+        if(!count || !key)return kIOReturnBadArgument;
+        *count=0;bzero(key,64);
 #if defined(NATIVE_LEGACY_MACOS) && NATIVE_LEGACY_MACOS
         if(!legacyFrameInfoEnabled())return kIOReturnUnsupported;
         static const char kKeys[3][24] __attribute__((section("__DATA_CONST,__const")))={
