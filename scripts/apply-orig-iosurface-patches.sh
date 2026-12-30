@@ -5,7 +5,7 @@
 #   scripts/apply-orig-iosurface-patches.sh /path/to/xnu-work
 #
 # The XNU tree must already contain the orig-display-migration series through
-# 0699 (0621-0624 applied, built-in classes renamed). The normal unixnu kernel
+# 0624 (built-in classes renamed; temporary 0699 removed). The normal unixnu kernel
 # build also applies these patches automatically because they are listed in
 # patches/xnu/series.
 set -euo pipefail
@@ -25,6 +25,7 @@ patches=(
 	"$repo/patches/xnu-8796-kebab/0629-kebab-orig-display-stop-compiling-builtin-scaler.patch"
 	"$repo/patches/xnu-8796-kebab/0630-kebab-orig-display-isolate-builtin-surface-calls.patch"
 	"$repo/patches/xnu-8796-kebab/0631-kebab-orig-display-stop-compiling-builtin-surface.patch"
+	"$repo/patches/xnu-8796-kebab/0632-kebab-orig-iosurface-selftest-open-close-only.patch"
 )
 
 for patch in "${patches[@]}"; do

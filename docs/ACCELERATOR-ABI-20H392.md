@@ -124,6 +124,31 @@ bbox 0,0–1079,2399），5 blank；clients=7；无 panic/无 reject；watchdog 
   4. 保留真实 MACF/ACL/Sandbox/owner/watchdog；禁止 PAS13/`PIPAGPU`；不得把未发布对象
      探针或类注册写成 Metal 进度。
 
+## 8. 后续整理与 20H392 Metal 插件候选（2026-12-30 20:4x）
+
+- 上述类 ABI / AGX 构造探针已改为启动参数 `kebab-m3-probe` 门控（默认关闭）；
+  `origdisp17m2final` 干净候选不触发类注册/对象构造，M2 正常启动不受影响。staged
+  `NativeAdrenoAccelerator.late.o` 仍链接在 `libAdreno740.a`，只有显式调用
+  `native_adreno_accelerator_static_init()` 才会注册类。
+- 参考树存在已构建的 iOS16 A650 插件：
+  `metal-16k-20261230/github-20H392/artifacts/NativeAdrenoMetal.bundle`
+  （arm64, LC_BUILD_VERSION platform 2 / minos 16.0；二进制 sha256
+  `261c13740007392a237fd3690d9703dd4d1e328aa7bca768fd656a995fe42832`；
+  `gpu-build.json`: target `ios16-arm64`, chip `0x06050002`, native_metal_head
+  `a62c1f8b…`; Info.plist `NSPrincipalClass=NativeAdrenoMetalDevice`）。
+- 该 bundle **尚未接入 P33**，阻塞点：
+  1. P33 `rootfs/` 仅含 `launchd` 与 README，没有 `NativeAdrenoMetal.bundle` 的安装/挂载物；
+     参考中的 `gpu-addon=1` boot addon mount、`adrenoprobed`/launchd job 和 owner trust
+     链未在 P33 建立；修改 rootfs/信任属于新一层集成与授权，不应在未验证前直接做。
+  2. P33 `Adreno650` 用户态接口仍是旧 ABI（`NativeAdrenoABI.h`/`NativeAdrenoUserClient`），
+     与 NativeMetal v2 所需的 ABI v2（如 SubmitManifest/GetSurfaceGen 等，此前 M3 记录）
+     不一致；发布 accelerator 后，插件可能因 selector/ABI 不匹配而无法创建设备。
+  3. 因此当前只保留“未发布对象构造”证据；在 M4 授权、ABI v2/插件安装与 trust 方案明确前，
+     不 attach/register、不把插件装入桌面。
+- 下一步建议：先做 P33 侧 ABI v2/插件兼容审计（复用 `metal-16k-20261230` 的 pipa v2
+  参考），再设计 rootfs/addon 安装与回滚；同时完成 IOGPU 704 ABI/provider 审计与 A650
+  BO 导入。
+
 ## 7. 附：20H392 原版 `IOGPU` 704 字节类形状（初步）
 
 - vtable 地址点 `0xfffffe000a202468`，**214 项**（基类 168 + 46 项扩展；尾部 24B 零）。

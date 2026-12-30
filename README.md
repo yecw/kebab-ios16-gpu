@@ -8,7 +8,9 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
 > **2026-12-30 13:59 暂停交接**：最新状态、根因、镜像和后续任务见
 > [`HANDOFF-ORIG-DISPLAY-MIGRATION.md`](HANDOFF-ORIG-DISPLAY-MIGRATION.md)。
 > 该文档是本分支当前事实来源；以下内容为仓库总览。
-> 18:3x 更新：原版 IOSurface 迁移的 `0625`–`0631` 已原生构建并实机验证，详见
+> 20:4x 更新：M2 显示栈收口完成干净候选 `origdisp17m2final`（`0625`–`0632`；
+> 临时 `0699` 已移除、探针默认关闭）；M2 判定见
+> [`docs/M2-CLEAN-QUALIFICATION.md`](docs/M2-CLEAN-QUALIFICATION.md)，IOSurface 细节见
 > [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。
 
 ## 当前状态（`orig-display-migration`）
@@ -36,10 +38,11 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
   （仍等待 DCS qualification 才发布 BrightnessControl）。
 - 稳定性：长跑 >240s 无 panic，watchdog beats/polls 正常；未触发任何新的
   PAS13/`PIPAGPU`。
-- 测试候选镜像：`maintenance/t12-a650-origdisp14clean/`（显示/IOSurface 收口镜像）；
-  当前设备 `boot_b` 运行 `maintenance/t12-a650-origdisp16agx/`（增加 20H392 类 ABI 与
-  未发布 AGXAccelerator 构造探针，显示/UI 回归正常，未回滚）。证据见
-  `maintenance/t12-a650-origdisp16agx/live.log`。
+- M2 干净候选：`maintenance/t12-a650-origdisp17m2final/`（当前设备 `boot_b` 运行镜像；
+  606B 启动参数，无 `kebab_driver_test`、无默认探针日志；SpringBoard `state=2
+  checkin-completed=1`，watchdog 正常，无 panic）。M3 类 ABI/未发布 AGX 探针镜像保留在
+  `maintenance/t12-a650-origdisp16agx/`，需 `kebab-m3-probe` 门控。证据与清理详情见
+  [`docs/M2-CLEAN-QUALIFICATION.md`](docs/M2-CLEAN-QUALIFICATION.md)。
 
 ### P0 根因摘要
 
@@ -57,17 +60,20 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   Metal/CoreAnimation GPU 合成或桌面 GPU 加速完成。已实测 20H392 `IOAcceleratorES`
   ABI（136 字节、168 项 vtable，仅 `[0,1,7]` 覆写；`IOGPU` 为 704 字节），并在实机构造
   未发布的 staged `AGXAccelerator` 对象成功；仍未 attach/register、未加载 Metal 插件、
-  未做 GPU 提交。见
+  未做 GPU 提交。参考树已有 iOS16 A650 `NativeAdrenoMetal.bundle` 产物，但 P33 缺
+  rootfs/addon/trust 安装链且用户态 ABI 仍与 NativeMetal v2 不一致。见
   [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。GPU 驱动独立仓库：
   [`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
 - **显示收尾**：处理 logical 1125×2436 与物理 1080×2400 差异；BrightnessControl 尚需
   DCS qualification 才能发布。
-- **原版 IOSurface 后续**：计划、补丁（`0625`–`0631`）与实机结果见
+- **原版 IOSurface 后续**：计划、补丁（`0625`–`0632`）与实机结果见
   [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
-  IOSurface 的 GPU BO 导入；原版 IOSurface 像素抓帧（当前 source 2/3 返回 95）与
-  `0627` 自测触发尚未做；scaler 原版提供者/`MaxNumLayers=1` 边界待确认。
-- **清理**：删除临时 paniclog 补丁 `0699-temp-paniclog-usb.patch`、bridge status/frame
-  探针。
+  IOSurface 的 GPU BO 导入；`0632` 修复了 selftest 的 `IOUserClient2022` legacy
+  `externalMethod` panic，但完整 selftest 仍会触发后续 panic（子项未定位，默认关闭，
+  不作 M2 门槛）；原版 IOSurface 像素抓帧（source 2/3 仍返回 95）未实现；scaler 原版
+  提供者/`MaxNumLayers=1` 边界待确认。
+- **清理**：`0699-temp-paniclog-usb.patch` 已移除；状态/帧/表面探针由 `kebab-gop-dbg`
+  门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632` 已纳入 series。
 - **验收**：三卷 userdata、Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog 复核；
   更新 `PLAN-METAL-16K` 与交接文档。用户要求“先做完再提交”，收尾前不要提交半成品。
 

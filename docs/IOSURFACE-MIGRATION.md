@@ -5,9 +5,10 @@
 [`patches/xnu/series`](../patches/xnu/series)。`docs/STATUS.md` 仍以 P3.2 / 0609 为
 公开资格记录；本页记录的是迁移分支的实机证据，不替代完整 M2/公开资格。
 
-> **2026-12-30 18:3x 更新**：`0625`–`0631` 已原生构建并在 P33 实机验证。
-> `origdisp14clean` 已完成原版 IOSurface 全屏 UI 帧、背光绑定、停编译内置 surface/scaler；
-> 仍不是 Metal/M2 全部完成，A650 BO 导入、原版抓帧、自测触发与清理尚未做。
+> **2026-12-30 20:4x 更新**：`0625`–`0632` 已原生构建；临时 `0699` 与默认探针已清理/门控；
+> `origdisp17m2final` 为 M2 干净候选（显示/SpringBoard 正常），M2 显示依赖见
+> [`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。可选 selftest 的 surface/display
+> 子项 PASS，但完整 selftest 仍有后续 panic 问题（默认关闭）。仍不是 Metal/M4 完成。
 
 ## 背景与已关闭的双栈残留
 
@@ -36,6 +37,7 @@
 | `0629-kebab-orig-display-stop-compiling-builtin-scaler.patch` | 从 `iokit/conf/files.arm64` 去掉 `KebabSoftwareScaler.cpp`；原版 `AppleM2ScalerCSCDriver` 为 scaler 提供者 | `KebabSoftwareScaler.cpp` 源码与主机测试仍在树中；不重启内置 scaler |
 | `0630-kebab-orig-display-isolate-builtin-surface-calls.patch` | 隔离 `KebabFramebuffer.cpp` 内最后的内置 surface 调用：移除 `KebabSurface` 字段/创建/释放，`KebabAppleCLCD::present` 置空，旧 userclient default/copy surface selector 返回 unsupported | `KebabFramebuffer.cpp` 仍编译（含 DSI/背光/GPU 等辅助函数）；内置 `KebabAppleCLCD` 不可启动/不呈现 |
 | `0631-kebab-orig-display-stop-compiling-builtin-surface.patch` | 从 `iokit/conf/files.arm64` 去掉 `KebabSurface.cpp`；内核不再包含内置 surface 对象/用户客户端 | `KebabSurface.cpp` 源码与历史测试保留在仓库；`KebabSurfaceRoot` NEGRONI 项不影响 KEBAB |
+| `0632-kebab-orig-iosurface-selftest-open-close-only.patch` | 修复 0627 自测：原版 `IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod(13)` 会 panic；改为只做名字匹配、打开与关闭 | 完整 selftest 仍会触发后续 panic（子项未定位），保持默认关闭；storage 子项在 `bsd_init` 早期因媒体未 online 而 FAIL |
 
 ## macOS 上调用
 
@@ -95,24 +97,32 @@ MACF/ACL/Sandbox、原 watchdog。`supportedFrameInfo` 保持 20H392 三参数�
 7. **内置 surface/scaler 停编译**：内核无 `KebabSurface`/`KebabSoftwareScaler` 对象/符号；
    仅 `KebabFramebuffer.cpp` 保留为硬件辅助库，内置呈现路径隔离。
 
-限制：本候选仍带临时状态/帧/表面探针与 `0699` paniclog 补丁；`0627` 自测未触发
-（需 `kebab_driver_test=1`）；原版 IOSurface 像素抓帧未实现（source 2/3 仍返回 95）；
-logical 1125×2436 与 BrightnessControl 发布未完成；A650 GPU/Metal 尚未接入原版
-IOGPUFamily；尚未完成完整 M2/M4。
+后续清理与 M2 收口：临时 `0699` patch 已移除；状态/帧/表面诊断由 `kebab-gop-dbg`
+门控、M3 类/AGX 探针由 `kebab-m3-probe` 门控（默认均关）；干净候选
+`origdisp17m2final` 已验证显示、客户端、watchdog、SpringBoard `state=2
+checkin-completed=1` 与 capture 2/3 返回 95，详见
+[`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。可选 selftest 存在后续 panic
+问题（默认关闭），不作 M2 门槛。原版 IOSurface 像素抓帧未实现（source 2/3 仍返回 95）；
+logical 1125×2436 与 BrightnessControl 发布未完成；A650 GPU/Metal 尚未接入/发布；
+尚未完成 M4。
 
 ## 后续阶段
 
 1. **A650 对原版 IOSurface 的 GPU BO 导入**（下一步主线）：在只有原版 IOSurface 的
-   内核上接入 A650 GPU 内存/BO 导入与显示 fence；当前 `pg=15` 启动不发布 accelerator。
+   内核上接入 A650 GPU 内存/BO 导入与显示 fence；20H392 类 ABI 与未发布 staged
+   AGXAccelerator 探针见 [`ACCELERATOR-ABI-20H392.md`](ACCELERATOR-ABI-20H392.md)；
+   当前启动不发布 accelerator。
 2. **原版 IOSurface 像素抓帧**（可选/调试支撑）：把 USB capture source 改接到原版
    surface 或明确保持 95 拒绝；不得把内置 ID 当原版帧。
 3. **scaler**：原版 `AppleM2ScalerCSCDriver` 已预链接；继续确认原版 provider 或明确
    `MaxNumLayers=1`；不得重新 start 内置 `KebabSoftwareScaler`。
 4. **logical 1125×2436 / 背光发布**：当前显示报物理 1080×2400；BrightnessControl 仍需
    DCS qualification 才能发布。
-5. **清理与资格重跑**：删除临时 `0699` paniclog 补丁、bridge 状态/帧/表面探针；触发
-   `0627` 自测（需腾出 `kebab_driver_test=1` 启动参数或等效入口）；复核三卷 userdata、
-   Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog、SpringBoard 可恢复性；更新
-   `PLAN-METAL-16K`、`README`、手交文档并按里程碑提交。
+5. **selftest 后续**：定位完整 selftest 在后续启动引起的 panic（可能为 storage/SPMI/
+   GENI/keys 某子项；需临时 paniclog 或逐项启用），并让 storage 在媒体 online 后运行；
+   在此之前保持 `kebab_driver_test` 关闭。
+6. **收尾资格**：复核三卷 userdata、Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog、
+   SpringBoard 可恢复性；人工 UI 目视；更新 `PLAN-METAL-16K`、`README`、手交文档并提交
+   （`docs/M2-CLEAN-QUALIFICATION.md` 已记录 M2 干净候选）。
 
 不引入 MiniIOSurface，不放宽 Sandbox，不把 kext load 返回 0 或服务注册写成迁移完成。

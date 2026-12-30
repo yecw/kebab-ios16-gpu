@@ -493,9 +493,6 @@ device:scripts/xnu-16k-compat/0005-kebab-header-guard.patch
 # AppleM2ScalerCSCDriver can load, and leave the scaler to the original kext.
 device:patches/xnu-8796-kebab/0624-kebab-orig-display-rename-builtin-scaler-and-disable-custom-start.patch
 
-# TEMPORARY diagnostic (remove after reading paniclog): dump in-memory paniclog on USB panic pump.
-device:patches/xnu-8796-kebab/0699-temp-paniclog-usb.patch
-
 # Original IOSurface follow-up: stop publishing the built-in surface root,
 # reject capture of built-in KebabSurface IDs, and point self-test/manifest
 # at the original IOCoreSurfaceRoot / IOMobileFramebuffer providers.
@@ -513,3 +510,7 @@ device:patches/xnu-8796-kebab/0629-kebab-orig-display-stop-compiling-builtin-sca
 # the inactive KebabAppleCLCD path, then stop compiling the built-in surface object.
 device:patches/xnu-8796-kebab/0630-kebab-orig-display-isolate-builtin-surface-calls.patch
 device:patches/xnu-8796-kebab/0631-kebab-orig-display-stop-compiling-builtin-surface.patch
+
+# Original IOSurface selftest fix: IOSurfaceRootUserClient is IOUserClient2022;
+# legacy externalMethod(13) panics, so test only the real name/open/close path.
+device:patches/xnu-8796-kebab/0632-kebab-orig-iosurface-selftest-open-close-only.patch

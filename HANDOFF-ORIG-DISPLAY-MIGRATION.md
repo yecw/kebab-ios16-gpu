@@ -1,5 +1,24 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 20:45 更新 — M2 干净候选与 selftest/Metal 状态
+
+- 已清理：`0699` 临时 paniclog patch 删除；`KebabSurface`/`KebabSoftwareScaler` 停编译；
+  诊断日志默认关闭（`kebab-gop-dbg`）；M3 ABI/AGX 探针由 `kebab-m3-probe` 门控；新增
+  `0632` 修复 selftest `IOUserClient2022` legacy externalMethod panic。
+- 当前设备 `boot_b`：`maintenance/t12-a650-origdisp17m2final/boot-t12-a650-origdisp17m2final.img`
+  （boot sha256 `00966dc3…`，raw kernel `0efec8f2…`，adapted `06c58f35…`，606B args）。
+  实机：swap/retire 1–3、FDR/backboardd/aggregated/CollectionsPoster 客户端、SpringBoard
+  `state=2 checkin-completed=1`、watchdog `polls=150 beats=16`、无 panic、capture 2/3 返回 95。
+  M2 显示依赖判定/证据见 `kebab-ios16-gpu/docs/M2-CLEAN-QUALIFICATION.md`。
+- selftest：0632 后 `IOCoreSurfaceRoot name/open/close PASS`、`IOMobileFramebuffer published
+  NativeLegacyDisplay`、SPMI/GENI/keys PASS；storage 早期因媒体未 online FAIL；完整
+  selftest 后续仍 panic（子项未定位、无 paniclog），保持默认关闭，不作 M2 门槛。
+- Metal：20H392 ABI/未发布 AGX 探针见 `docs/ACCELERATOR-ABI-20H392.md`；参考树有 iOS16
+  `NativeAdrenoMetal.bundle`（minos 16.0/A650v2）但缺 P33 addon/trust 安装链与 ABI v2
+  兼容；M4 前不发布。下一步：selftest 根因、ABI v2/插件路线、IOGPU 704 provider、A650 BO
+  导入原版 IOSurface、人工目视/logical/背光。
+
+
 ## 2026-12-30 20:15 进展（20H392 IOAcceleratorES ABI 与 staged AGXAccelerator）
 
 - 在原版显示栈（`origdisp14clean`）上增加类 ABI 探针（`origdisp15abi2`）：实测 20H392

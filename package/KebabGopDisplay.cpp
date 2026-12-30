@@ -46,6 +46,7 @@ static volatile uint32_t g_load_kr[3] = { 0xdead, 0xdead, 0xdead };
 static volatile uint32_t g_surface_root_seen = 0, g_display_allocated = 0, g_display_started = 0;
 static volatile uint32_t g_registered = 0, g_clients = 0, g_swaps = 0, g_swap_rejects = 0, g_surface_rejects = 0;
 static volatile uint64_t g_last_client = 0, g_last_client_vptr = 0;
+static volatile uint32_t g_debug = 0, g_m3_probe = 0;
 
 /* TEMPORARY M1 probe: record the actual 20H392 prelinked class ABI before any
  * A650 accelerator/IOGPU publication. No class is instantiated or published. */
@@ -173,14 +174,15 @@ void native_legacy_client_observed(IOReturn rc, IOUserClient *c)
         logged++;
         char name[32] = {0};
         proc_selfname(name, sizeof(name));
-        IOLog("KEBAB GOPDISP: client open %s rc=0x%x client=%p vptr=0x%llx\n", name, rc, c, vptr);
+        if (g_debug) IOLog("KEBAB GOPDISP: client open %s rc=0x%x client=%p vptr=0x%llx\n", name, rc, c, vptr);
+        else IOLog("KEBAB GOPDISP: client open %s rc=0x%x\n", name, rc);
     }
 }
 void native_legacy_pm_observed(unsigned, IOReturn, unsigned long) {}
 void native_legacy_frame_observed(unsigned kind, uint64_t count, uint64_t minx, uint64_t miny, uint64_t maxx, uint64_t maxy)
 {
     uint32_t n = kind == 0 ? ++g_content_frames : ++g_blank_frames;
-    if (n <= 16 || (n % 600) == 0) {
+    if (g_debug && (n <= 16 || (n % 600) == 0)) {
         IOLog("KEBAB GOPDISP: frame #%u kind=%u count=%llu bbox=%llu,%llu-%llu,%llu\n",
               n, kind, count, minx, miny, maxx, maxy);
     }
@@ -194,7 +196,7 @@ void native_legacy_swap_validation_observed(bool accepted, unsigned reason, cons
     if (!accepted && (n == 1 || (n % 100) == 0)) {
         IOLog("KEBAB GOPDISP: swap rejected reason=%u count=%u\n", reason, n);
     }
-    if (accepted && surfaceObject && n <= 4) {
+    if (g_debug && accepted && surfaceObject && n <= 4) {
         OSObject *surface = (OSObject *)(uintptr_t)surfaceObject;
         uint32_t dims[2] = {};
         if (request) memcpy(dims, (const unsigned char *)request + 816, sizeof(dims));
@@ -267,7 +269,9 @@ static void kebab_gop_status_thread(void *, wait_result_t)
 static void kebab_gop_start_thread(void *, wait_result_t)
 {
     IOLog("KEBAB GOPDISP: start thread\n");
-    {
+    PE_parse_boot_argn("kebab-gop-dbg", (void *)&g_debug, sizeof(g_debug));
+    PE_parse_boot_argn("kebab-m3-probe", (void *)&g_m3_probe, sizeof(g_m3_probe));
+    if (g_debug) {
         thread_t st = nullptr;
         if (kernel_thread_start(kebab_gop_status_thread, nullptr, &st) == KERN_SUCCESS) thread_deallocate(st);
     }
@@ -358,8 +362,10 @@ static void kebab_gop_start_thread(void *, wait_result_t)
                     bool bound = kebab_orig_display_backlight_bind(display);
                     IOLog("KEBAB GOPDISP: native backlight bind %s (publication waits for DCS qualification)\n",
                           bound ? "ok" : "failed");
-                    kebab_probe_20h392_gpu_classes();
-                    kebab_probe_20h392_agx_accelerator();
+                    if (g_m3_probe) {
+                        kebab_probe_20h392_gpu_classes();
+                        kebab_probe_20h392_agx_accelerator();
+                    }
                 }
             }
         }
