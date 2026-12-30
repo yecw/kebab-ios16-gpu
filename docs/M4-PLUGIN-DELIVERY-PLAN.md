@@ -65,12 +65,21 @@ boot_b 96 MiB、overlay 尾段固定偏移 `0x4800000`；P33 已有 `0234` nativ
     位于 boot_b offset `0x4800000`，结束约 79.1 MiB < 96 MiB（可容纳）。
   - 插件 Mach-O cdhash `0abd6e00…` 已与 owner trust record 核对一致；
     archive sha256 `80c2eb8e940189b58f492373344051e637794d76d2ba5556b388c83517b5c0de`。
+- 已用旧分支的 C host test（`tools/host-tests/gpu-overlay`，ASan+UBSan）验证记录格式/挂载：
+  - 真实 generation 1 记录：**588 passed, 1 failed**；唯一失败是测试的 `wrong_mode` 硬编码
+    `NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib`，而该 iOS16 预构建插件自包含、
+    不含 Turnip dylib；其余格式/变异/staging/每启动检查/mount/权限/链接/panic 路径全通过
+    （`maintenance/t12-a650-m4prep/overlay-gen1/hosttest.log`）。
+  - 同布局 fixture generation 1（8 条目，用签名的 arm64 `libvulkan_freedreno.dylib` 夹具
+    替换 `gpu-build.json`，仅用于测试）：**591 passed, 0 failed**
+    （`maintenance/t12-a650-m4prep/overlay-fixture/hosttest.log`）。
+  - 本机 macOS 运行参考 harness 时需临时 gcc wrapper 补 errno 宏并加 OpenSSL include 路径；
+    未改参考源码，不进入仓库或镜像。
 - **未做**：未写入 Preboot、未生成/刷写带 tail 的 boot 镜像、未修改 device tree
   `/chosen/hios-gpu-overlay`/`hios-gpu-metal`、未加载插件或发布 accelerator。旧
-  `kebab_gpu_overlay.c`/`kebab-boot-tail.py` 与 0072 kernel 支持尚未移植到 P33 分支；
-  `kebab-gpu-overlay` 的 C host test 因本机 macOS 缺 errno stub 未在本轮运行（记录格式已由
-  reference builder 自身与 cdhash 核对）。旧 `kebab-trust-bundle.py` 需要原始 IPSW，当前
-  P33 未提供 IPSW；已有 3 模块 owner trust bundle 可通过结构校验。
+  `kebab_gpu_overlay.c`/`kebab-boot-tail.py` 与 0072 kernel 支持尚未移植到 P33 分支。
+  旧 `kebab-trust-bundle.py` 需要原始 IPSW，当前 P33 未提供 IPSW；已有 3 模块 owner trust
+  bundle 可通过结构校验。
 
 ## 2. 参考实现（必须先于实现确认）
 

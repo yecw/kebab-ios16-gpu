@@ -23,8 +23,10 @@
   `e5fe8b99…`，未刷写）。同机旧 `kebab-ios16` 的 Preboot GPU overlay 参考（0068/0071/0072）
   已核对；用其 `kebab-gpu-overlay.py` 对预构建 iOS16 插件离线生成 generation 1 overlay 记录
   （manifest `e700bf10…`、blob `469a0e4b…` 3,555,496 B，位于 boot_b `0x4800000`），未 staging/
-  未刷写。当前未安装插件、未发布 accelerator、未放宽 MACF/ACL/Sandbox/owner/watchdog，
-  未触发 PAS13/`PIPAGPU`。
+  未刷写。参考 `gpu-overlay` ASan/UBSan host test 对真实 gen1 记录 588/589 通过（唯一失败为
+  测试硬编码 Turnip dylib 不在自包含 iOS16 插件中）；同布局 fixture 591/591 通过。当前未安装
+  插件、未发布 accelerator、未放宽 MACF/ACL/Sandbox/owner/watchdog，未触发
+  PAS13/`PIPAGPU`。
 
 ## 2026-12-27 · 16 KiB 启动验证
 
