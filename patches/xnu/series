@@ -488,3 +488,6 @@ device:scripts/xnu-16k-compat/0002-iokit-iig-kernel-content.patch
 device:scripts/xnu-16k-compat/0003-kebab-owner-os-qsort.patch
 device:scripts/xnu-16k-compat/0004-kebab-jetsam.patch
 device:scripts/xnu-16k-compat/0005-kebab-header-guard.patch
+
+# TEMPORARY diagnostic (remove after reading paniclog): dump in-memory paniclog on USB panic pump.
+device:patches/xnu-8796-kebab/0699-temp-paniclog-usb.patch
