@@ -1,5 +1,30 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 18:35 更新 — IOSurface 计划已推进并提交
+
+- PR #1（`cursor/plan-iosurface-migration-f2da`，0625–0627）已合并：`b6568ca`；本分支提交
+  `362289a`（已推送 `yecw/kebab-ios16-gpu` 的 `orig-display-migration`）。
+- 已落地并原生构建/实机验证：
+  - `0625` 停发内置 `KebabSurfaceRoot`；`0626` capture source 2/3 返回 95；
+  - `0628` native backlight child 改绑原版 display 服务（仍待 DCS qualification 发布）；
+  - `0629`/`0631` 停编译内置 `KebabSoftwareScaler.cpp`、`KebabSurface.cpp`；
+  - `0630` 隔离旧 `KebabAppleCLCD` 的内置 surface 调用（`KebabFramebuffer.cpp` 仅保留硬件辅助）。
+- 当前设备 `boot_b`：`maintenance/t12-a650-origdisp14clean/boot-t12-a650-origdisp14clean.img`
+  （sha256 `3ec6bcd7…`，raw kernel `132665bf…`，adapted `79db8533…`）。
+  证据：`maintenance/t12-a650-origdisp14clean/live.log`、`runtime-ui-proc.log`、`capture-test.log`。
+  - 无 panic，>240s；watchdog `clients=1 polls=210 beats=22 enabled=1`；
+  - 无 `KebabSurfaceRoot`；真实原版 IOSurface `1080x2400, stride=4352, fmt=0x42475241,
+    planes=0, alloc=10444800`，对象 `0xfffffe130177c4b0/…c940`；
+  - swaps=21/retire=21，无 reject；frame #14–#16 全屏 UI（2.56M/2.59M 非黑像素，
+    bbox 0,0–1079,2399），前 14 帧为启动 logo（≈28k 像素），5 帧 blank；
+  - capture `@F1` source 2/3 均返回 `kind=5 error=95`；SpringBoard `state=2
+    checkin-completed=1`，backboardd/aggregated/SpringBoard 存活。
+- 当前候选仍带临时状态/帧/表面探针与 `0699` paniclog 补丁；`0627` 自测未触发；未做人工视觉确认。
+- 下一步主线：A650 对原版 IOSurface 的 GPU BO 导入与 IOGPUFamily/IOAcceleratorES/Metal；
+  随后原版 IOSurface 抓帧、logical 1125×2436/BrightnessControl 发布、清理与三卷/MACF/ACL/
+  watchdog 资格重跑；更新 `PLAN-METAL-16K`/`STATUS` 并按里程碑提交。
+
+
 用户要求：13:59 前提交代码到 GitHub，然后暂停并交接给下一个 AI。当前工作暂停，目标保持 active 但不再继续自动推进。
 
 ## 1. 一句话状态
