@@ -20,13 +20,17 @@ iOS 16.7.16 20H392，`orig-display-migration` 分支。本文是 M4 的**方案�
   - adhoc CDHash `0abd6e00c8b1ea63727ed54c84674244215653f2`，min iOS 16.0，
     `NSPrincipalClass=NativeAdrenoMetalDevice`，一并为 `a650.zip`/`trust.json`/`codesign.txt`/`otool.txt`。
 - P33 当前不具备（已核对）：
-  1. 内核 `gpu-addon` 写入器/挂载器（`NGPUADD2` 文件写入 `/private/var/ngpu` 后把
-     `addons` 覆盖到 `/System/Library/Extensions`）与 `GpuAddon` `/chosen/memory-map` 映射；
-  2. `adrenoprobed` 及 `org.blu-sharky.adrenoprobed.plist` 等 addon 用户态；
-  3. 增加 owner 模块的 trust bundle 构建/打包入口（P33 现用 2 模块原始 trust bundle，
-     sha256 `eb1475f643f45a974ebd40596f6e2b1cdf40205d2ca3c6094d774886099399c3`）；
-  4. accelerator 的 attach/register/`MetalPluginName` 发布路径（目前只有默认关闭的未发布
-     探针，`GpuPowerProbe.cpp` 中相关代码属于 sheng 路径，未在 P33 启用）。
+  1. 同机旧 `kebab-ios16` 分支的 Preboot GPU overlay/accelerator/trust 补丁
+     （0068 accelerator 开关、0071 trust 报告、0072 Preboot overlay/staging）尚未移植到
+     P33 分支；`kebab_ufs_boot_b_read()`、`kebab_gpu_overlay_prepare()`、console
+     `OVERLAY?`/`ACCEL?` 等均不在当前 P33 树；
+  2. P33 现用 2 模块原始 trust bundle（sha256 `eb1475f6…`），未接 owner 模块的 boot
+     payload 打包入口；`mk-arg-boot.py` 目前只替换 kernel/ADT；
+  3. accelerator 的 attach/register/`MetalPluginName` 发布路径（目前只有默认关闭的未发布
+     探针；旧 0068 的 `KebabNoAccelerator`/IOGPU 开关与 P33 新 Adreno650/AGX 代码需要整合）；
+  4. 旧 `kebab-ios16` 的 `adrenoprobed`/clients/publish 约定（预构建 iOS16 插件只带 bundle；
+     `NativeAdrenoMetal.publish`/`.clients` 由 overlay 提供；daemon 属旧分支用户态测试，
+     非本次预构建产物的一部分）。
 
 ## 1.1 已完成的离线准备（未刷写）
 
@@ -41,6 +45,32 @@ iOS 16.7.16 20H392，`orig-display-migration` 分支。本文是 M4 的**方案�
     `mk-arg-boot.py` 目前只替换 kernel/ADT，尚未接入该 3 模块 bundle。
 - 预构建 `a650.zip` 只含插件 bundle + trust/codesign 元数据，不含 `adrenoprobed`/plist/
   `NGPUADD2` addon；GPU addon 的完整打包仍需先完成 §2 的移植与守护进程构建。
+
+## 1.2 已完成的离线 Preboot overlay 记录准备（未 staging/未刷写）
+
+同一 20H392 设备在旧 `kebab-ios16` 分支已有完整的 **Preboot GPU overlay** 参考实现
+（0068/0071/0072，见 §2），其 boot 镜像布局与 P33 相同：boot 镜像 74,199,040 B、
+boot_b 96 MiB、overlay 尾段固定偏移 `0x4800000`；P33 已有 `0234` native bindfs 基础。
+用旧分支的 `tools/kebab-gpu-overlay.py` 对**预构建 iOS16 插件**生成 generation 1 记录
+（`maintenance/t12-a650-m4prep/overlay-gen1/`）：
+
+- 输入：`NativeAdrenoMetal.bundle`（16,244,864 B 可执行文件）+ `NativeAdrenoMetal.clients`
+  （`backboardd\nSpringBoard\n`，23 B，按旧 PLAN generation 30 示例）+ `--publish`
+  （空 `NativeAdrenoMetal.publish` marker，插件 `nm_check_publish_marker()` 检查）。
+- 输出 8 个条目（bundle 目录/Info.plist/可执行文件/_CodeSignature/CodeResources/
+  gpu-build.json + clients + publish），file_bytes 16,247,928：
+  - manifest `hios-gpu-overlay-1.bin` 704 B，sha256 `e700bf10455bc15503fab71904a3bda4c03f4948e1b1304b66e5007246c96116`
+  - stage `hios-gpu-overlay-stage-1.bin` 64 B，sha256 `c79a662e5e033c7738458be4178762acca1817dfd3c453e74f5bb2235d9c4158`
+  - blob `gpu-overlay-1.zlib` 3,555,496 B，sha256 `469a0e4b8cbbb6920cda1338b6235bb6c8697674c83f84f9d398c54559531311`，
+    位于 boot_b offset `0x4800000`，结束约 79.1 MiB < 96 MiB（可容纳）。
+  - 插件 Mach-O cdhash `0abd6e00…` 已与 owner trust record 核对一致；
+    archive sha256 `80c2eb8e940189b58f492373344051e637794d76d2ba5556b388c83517b5c0de`。
+- **未做**：未写入 Preboot、未生成/刷写带 tail 的 boot 镜像、未修改 device tree
+  `/chosen/hios-gpu-overlay`/`hios-gpu-metal`、未加载插件或发布 accelerator。旧
+  `kebab_gpu_overlay.c`/`kebab-boot-tail.py` 与 0072 kernel 支持尚未移植到 P33 分支；
+  `kebab-gpu-overlay` 的 C host test 因本机 macOS 缺 errno stub 未在本轮运行（记录格式已由
+  reference builder 自身与 cdhash 核对）。旧 `kebab-trust-bundle.py` 需要原始 IPSW，当前
+  P33 未提供 IPSW；已有 3 模块 owner trust bundle 可通过结构校验。
 
 ## 2. 参考实现（必须先于实现确认）
 
@@ -79,7 +109,25 @@ iOS 16.7.16 20H392，`orig-display-migration` 分支。本文是 M4 的**方案�
 
 ## 3. 方案选项
 
-### 方案 A（推荐，最接近 sheng/gts 参考）：移植 GPU addon + owner trust + 发布
+### 方案 A（推荐，同机旧 `kebab-ios16` Preboot overlay 路线，不写 Data）
+
+1. 移植旧 `kebab-ios16` 同机参考：`0072` Preboot GPU overlay（staging 维护模式从 boot_b 尾段
+   读压缩 bundle，验证 SHA-256/权限后写入 `/private/preboot/.hios-gpu-<generation>`；每次
+   正常启动以只读 union 方式 bind-mount 到 `/System/Library/Extensions`；失败不挂载/可卸载）、
+   `0071` trust 报告/owner 模块加载、`0068` accelerator 开关。
+2. 使用同机旧工具链：`kebab-gpu-overlay.py` 生成 manifest/stage/blob（本方案 §1.2 已对预构建
+   iOS16 插件生成 generation 1 离线记录），`kebab-boot-tail.py` 把 blob 追加到 boot 镜像尾段，
+   DT 加入 `/chosen/hios-gpu-overlay`/`/chosen/hios-gpu-metal`（均默认关闭/可回退）。
+3. owner trust bundle（原 Apple 2 模块不变 + owner 模块含插件 CDHash）写入 boot payload；
+   插件通过 `/System/Library/Extensions/NativeAdrenoMetal.bundle` 被 Metal 发现。
+4. 在受控 M4 启动打开 switch，发布 accelerator（attach/register/`MetalPluginName`）并验收；
+   失败保持原样记录并可回退到 `origdisp20vblank5` 干净镜像/原 Preboot 快照。
+
+**优点**：同设备已有完整参考与 591 项 host test；不写 Data/SystemOS（只经维护 staging 写
+Preboot 目录，正常启动 RO）；与 P33 现有 `0234` bindfs、74,199,040 B boot 镜像布局一致。
+**代价**：需移植 0072/0071/0068 与 boot tail/DT 工具，M4 验证周期较长，仍需用户授权。
+
+### 方案 B（Data addon 路线，参考 sheng/gts）：移植 GPU addon + owner trust + 发布
 1. 将参考 GPU addon 写入器/`/private/var/ngpu` 挂载与 trust 模块打包移植到 P33
    8796，默认关闭（boot arg 控制，未授权/未加 addon 时保持当前干净启动）。
 2. 在 Data 上准备 addon 文件（`/private/var/ngpu/addons/NativeAdrenoMetal.bundle/*`、
@@ -90,28 +138,32 @@ iOS 16.7.16 20H392，`orig-display-migration` 分支。本文是 M4 的**方案�
 4. 在受控 M4 启动中发布 accelerator（attach/register/`MetalPluginName`）并运行插件，
    按 §5 验收；失败保持原样记录并可回退到 vblank5 干净镜像。
 
-### 方案 B：不写 Data 的只读 addon 视图
+### 方案 C：Data 上的只读 bindfs addon 视图（无同机 rootfs 参考）
 - 参考 `OfflineMetalAddon.h` 的 bindfs 方式，把插件放在 Data 只读/临时目录并 union
   到 `/System/Library/Extensions`。仍需 rootfs/用户态触发（P33 rootfs 只有早期静态
   `launchd`，原版 userland 无该钩子）与 bindfs-allow entitlement；找不到 P33 对应
   参考，**不建议作为首选**，除非用户明确接受额外的 rootfs/用户态集成。
 
-### 方案 C：暂缓 M4
+### 方案 D：暂缓 M4
 - 继续显示收尾（最终屏幕唤醒/可见性、logical 1125×2436、source 3 抓帧、人工目视），
   保持 accelerator/插件不发布。此选项不推进 A650/Metal 目标。
 
 ## 4. 需要用户明确授权的决策点
 
-1. **addon/插件交付**：是否允许按方案 A 移植 GPU addon 写入/挂载并安装
-   `NativeAdrenoMetal.bundle` + `adrenoprobed`；是否允许在 Data 写入
-   `/private/var/ngpu/*`（含备份/回滚方案），或要求完全不写 Data（则需另行确认方案）。
-2. **trustcache**：是否允许在 DarwinBoot payload 的 trust bundle 中追加一个 owner
-   模块（插件/守护进程 CDHash）；原 Apple 模块必须逐字节不变，不放宽 AMFI/MACF/ACL/
-   Sandbox。M4 验证后能否保留或必须恢复原 2 模块 bundle。
-3. **accelerator 发布与实机验证**：是否允许一次受控 M4 启动，发布 `AGXAccelerator`
-   （attach/register/`MetalPluginName`）并运行预构建插件；允许的失败现场记录与回退
-   方式；确认仍禁止 PAS13/`PIPAGPU`（单次授权已用完）。
-4. **验收与保留**：三卷 userdata、Preboot/加密 Data、SpringBoard 可恢复；若插件/发布
+1. **交付路线**：是否同意采用方案 A（同机 Preboot GPU overlay，不写 Data/SystemOS），
+   移植旧 `kebab-ios16` 的 0068/0071/0072 + overlay/staging/DT 开关；或选择方案 B（Data
+   `/private/var/ngpu` addon）；或暂缓。
+2. **Preboot/维护 staging**：方案 A 需要一次维护模式写入 `/private/preboot/.hios-gpu-1`
+   （Preboot 可写、正常启动只读；不触碰 Data/SystemOS）；是否允许，以及允许的前置备份/
+   回滚方式（例如保留 Preboot 原状/恢复原镜像）。
+3. **trustcache**：是否允许在 DarwinBoot payload boot bundle 中追加 owner 模块（插件
+   CDHash `0abd6e00…`；当前已有离线 3 模块 bundle，未刷写）；原 Apple 2 模块必须逐字节
+   不变，不放宽 AMFI/MACF/ACL/Sandbox；M4 后保留或恢复原 bundle。
+4. **accelerator 发布与受控 M4 启动**：是否允许一次受控 M4 启动，打开 overlay/accelerator
+   开关（`/chosen/hios-gpu-overlay`、`/chosen/hios-gpu-metal` 或等价配置），发布
+   `AGXAccelerator`（attach/register/`MetalPluginName`/`MetalPluginClassName`）并运行预构建
+   插件；允许的失败现场记录与回退；确认仍禁止 PAS13/`PIPAGPU`。
+5. **验收与保留**：三卷 userdata、Preboot/加密 Data、SpringBoard 可恢复；若插件/发布
    导致不可恢复风险，是否允许按原镜像 `origdisp20vblank5` 回退并保留日志。
 
 ## 5. M4 验收项目（授权后）
@@ -122,7 +174,8 @@ iOS 16.7.16 20H392，`orig-display-migration` 分支。本文是 M4 的**方案�
 2. Metal 发现：`NativeAdrenoMetalDevice` 加载、accelerator 注册、Metal 设备可见；
    显示/桌面不回归；`CoreAnimation` 能使用新设备（或明确仍走软件路径及原因）。
 3. 真实合成：至少一帧经 A650 写入原版 IOSurface/显示链，GOP 抓帧或帧扫描有非黑像素
-   证据；无 panic、无 watchdog 失联、无 SB ABORT。
+   证据；无 panic、无 watchdog 失联、无 SB ABORT；插件/overlay 记录（manifest/stage/
+   cdhash）与 boot 日志一致。
 4. 安全/卷：三卷/Data/Preboot 可挂载，owner/keys/AKS/watchdog 语义未改；trust 原模块
    不变；回退可恢复。
 5. 记录：失败原样记录，不以服务存活替代功能验收；最终由用户确认是否保留 M4 改动。

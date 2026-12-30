@@ -18,8 +18,11 @@
 - M4 插件交付/trust/M4 授权清单见
   [M4-PLUGIN-DELIVERY-PLAN.md](M4-PLUGIN-DELIVERY-PLAN.md)；已离线准备含插件 CDHash
   `0abd6e00…` 的 3 模块 owner trust bundle（原 Apple 2 模块逐字节不变，sha256
-  `e5fe8b99…`，未刷写）；当前未安装插件、未发布 accelerator、未放宽
-  MACF/ACL/Sandbox/owner/watchdog，未触发 PAS13/`PIPAGPU`。
+  `e5fe8b99…`，未刷写）。同机旧 `kebab-ios16` 的 Preboot GPU overlay 参考（0068/0071/0072）
+  已核对；用其 `kebab-gpu-overlay.py` 对预构建 iOS16 插件离线生成 generation 1 overlay 记录
+  （manifest `e700bf10…`、blob `469a0e4b…` 3,555,496 B，位于 boot_b `0x4800000`），未 staging/
+  未刷写。当前未安装插件、未发布 accelerator、未放宽 MACF/ACL/Sandbox/owner/watchdog，
+  未触发 PAS13/`PIPAGPU`。
 
 ## 2026-12-27 · 16 KiB 启动验证
 

@@ -10,6 +10,12 @@
   gts7xlwifi/sheng GPU addon、owner trust、trust-append-module）与需要用户授权的清单
   （addon/Data 写入、trust 追加、受控 M4 启动、回退/保留）。当前未安装插件、未改
   trust/rootfs/Data、未发布 accelerator。
+
+- 找到同机旧 `kebab-ios16` Preboot GPU overlay 参考（0068/0071/0072 + overlay/trust 工具），
+  其 boot 镜像/boot_b 布局与 P33 相同；已离线生成预构建 iOS16 插件的 generation 1 overlay
+  记录（blob `469a0e4b…`，3,555,496 B，boot_b offset 0x4800000，未 staging/刷写）。M4 授权
+  清单已更新为 Preboot overlay 方案（不写 Data/SystemOS），详见 `docs/M4-PLUGIN-DELIVERY-PLAN.md`。
+
 - 设备运行 origdisp20vblank5；三卷/加密 Data/Preboot 未改；禁止 PAS13/PIPAGPU。下一步
   等待用户确认 M4 方案授权，或继续显示收尾（人工唤醒/可见性、logical、source 3）。
 
