@@ -1,3 +1,11 @@
+## 2026-12-30 · 基带计划已入库，蜂窝仍未资格化
+
+[BASEBAND-PLAN.md](BASEBAND-PLAN.md) 记录了基于当前 `orig-display-migration`
+代码的基带 / 蜂窝实施计划。树内没有 kebab modem 驱动、没有 modem 启动路径、
+没有蜂窝 prelink。`components.toml` 的 UniXNU `QcomBaseband` 只是 21H461 /
+SC7180 目录项，不是本机资格。本条只说明计划存在；Wi-Fi 与蜂窝仍未验收。
+下列历史资格原文不改写。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的
