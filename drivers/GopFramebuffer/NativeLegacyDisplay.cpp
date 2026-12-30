@@ -1729,15 +1729,15 @@ public:
         }
         __asm__ volatile("dsb sy" ::: "memory");
         {uint64_t copyEnd;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(copyEnd));native_legacy_copy_timing_observed(copyEnd-copyStart,stored);}
-        // TEMPORARY P1 telemetry: prove the CPU-presented frames carry real UI pixels.
+        // TEMPORARY P1 telemetry: scan boot and later UI frames for non-black content.
         {
-            static unsigned frameProbes = 0;
-            if (frameProbes < 4) {
+            static unsigned normalFrames = 0;
+            normalFrames++;
+            if (normalFrames <= 30) {
                 uint64_t scan[5] = {};
                 if (native_legacy_frame_scan(reinterpret_cast<const void *>(source->getVirtualAddress()), source->getLength(),
                         sourceStride, width, height, scan)) {
                     native_legacy_frame_observed(0, scan[0], scan[1], scan[2], scan[3], scan[4]);
-                    frameProbes++;
                 }
             }
         }

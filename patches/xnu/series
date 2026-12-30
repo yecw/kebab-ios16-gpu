@@ -502,3 +502,14 @@ device:patches/xnu-8796-kebab/0699-temp-paniclog-usb.patch
 device:patches/xnu-8796-kebab/0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch
 device:patches/xnu-8796-kebab/0626-kebab-orig-iosurface-reject-builtin-surface-capture.patch
 device:patches/xnu-8796-kebab/0627-kebab-orig-iosurface-selftest-original-roots.patch
+
+# Original display stack follow-up: bind the native backlight child to the active
+# original IOMobileFramebuffer service, and stop compiling the unused built-in
+# software scaler while the original AppleM2ScalerCSCDriver provides scaling.
+device:patches/xnu-8796-kebab/0628-kebab-orig-display-bind-backlight-to-original-service.patch
+device:patches/xnu-8796-kebab/0629-kebab-orig-display-stop-compiling-builtin-scaler.patch
+
+# Original display stack follow-up: isolate the remaining built-in surface calls in
+# the inactive KebabAppleCLCD path, then stop compiling the built-in surface object.
+device:patches/xnu-8796-kebab/0630-kebab-orig-display-isolate-builtin-surface-calls.patch
+device:patches/xnu-8796-kebab/0631-kebab-orig-display-stop-compiling-builtin-surface.patch

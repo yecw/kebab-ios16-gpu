@@ -8,6 +8,8 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
 > **2026-12-30 13:59 暂停交接**：最新状态、根因、镜像和后续任务见
 > [`HANDOFF-ORIG-DISPLAY-MIGRATION.md`](HANDOFF-ORIG-DISPLAY-MIGRATION.md)。
 > 该文档是本分支当前事实来源；以下内容为仓库总览。
+> 18:3x 更新：原版 IOSurface 迁移的 `0625`–`0631` 已原生构建并实机验证，详见
+> [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。
 
 ## 当前状态（`orig-display-migration`）
 
@@ -20,15 +22,22 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
   `package/KebabGopDisplay.cpp` 完成 kext 启动、GOP nub 创建/挂接、
   `NativeLegacyDisplay` 分配与启动。
 - GOP/legacy 呈现：`NativeLegacyDisplay` 把原版 compositor 帧 CPU 拷贝到 firmware GOP
-  （`0x9c000000`, 1080×2400, stride 4320）；实测 **25 swaps / 25 retirements**，无 reject。
+  （`0x9c000000`, 1080×2400, stride 4320）；`origdisp14clean` 实测 **21 swaps / 21
+  retirements**，无 reject。
 - 用户态：`SpringBoard`（pid 26）、`backboardd`（pid 56）、`aggregated`（pid 74）存活；
   `IOMFB_FDR_Loader`/`backboardd`/`aggregated` 通过原版用户客户端打开显示。
-- 帧内容：前 4 个非黑帧扫描到启动 logo/进度内容（28,303 非黑像素，bbox
-  447,1028–633,1260）；另有 5 帧 blank；后段帧内容扫描与桌面人工确认待下一轮。
+- 原版 IOSurface 路径：真实原版 IOSurface 对象（`1080x2400, stride=4352,
+  fmt=0x42475241, planes=0, alloc=10444800`）经 descriptor 拷贝到 GOP；前 14 个非黑帧为
+  启动 logo（≈28k 像素，bbox 447,1028–633,1260），frame #14–#16 为全屏 UI 内容
+  （2.56M/2.59M 非黑像素，bbox 0,0–1079,2399）；中间 5 帧 blank。未做人工视觉确认。
+- 内置表面收口：`KebabSurfaceRoot` 不再发布；`KebabSurface.cpp` 与
+  `KebabSoftwareScaler.cpp` 已从 `iokit/conf/files.arm64` 移除；`KebabFramebuffer.cpp`
+  仅保留硬件辅助，内置呈现路径隔离；native backlight child 改绑到原版 display 服务
+  （仍等待 DCS qualification 才发布 BrightnessControl）。
 - 稳定性：长跑 >240s 无 panic，watchdog beats/polls 正常；未触发任何新的
   PAS13/`PIPAGPU`。
-- 测试候选镜像：`maintenance/t12-a650-origdisp10dbg/`（当前设备 `boot_b` 运行镜像，
-  未回滚）；长跑记录见 `maintenance/t12-a650-origdisp9dbg/live.log`。
+- 测试候选镜像：`maintenance/t12-a650-origdisp14clean/`（当前设备 `boot_b` 运行镜像，
+  未回滚）；证据见 `maintenance/t12-a650-origdisp14clean/{live.log,runtime-ui-proc.log,capture-test.log}`。
 
 ### P0 根因摘要
 
@@ -45,13 +54,12 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   `IOAcceleratorES`/`AGXAccelerator`，A650 GPU 尚未接入原版 display；当前不能宣称
   Metal/CoreAnimation GPU 合成或桌面 GPU 加速完成。GPU 驱动独立仓库：
   [`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
-- **显示收尾**：扩展帧扫描确认 SpringBoard 全屏 UI；处理 logical 1125×2436 与物理
-  1080×2400 差异；恢复 native backlight/BrightnessControl（`KebabFramebuffer` 停用后
-  `kebab_native_backlight_start()`/`bind()` 未调用）。
-- **原版 IOSurface 收口**：计划与本批源码补丁见
-  [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。`0625`–`0627` 停止发布
-  内置 `KebabSurfaceRoot`、拒绝把内置 surface ID 当 compositor 抓帧，并把自测改到原版
-  根。这不是实机资格；内置表面对象仍编译，GPU 导入与 scaler 仍未做。
+- **显示收尾**：处理 logical 1125×2436 与物理 1080×2400 差异；BrightnessControl 尚需
+  DCS qualification 才能发布。
+- **原版 IOSurface 后续**：计划、补丁（`0625`–`0631`）与实机结果见
+  [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
+  IOSurface 的 GPU BO 导入；原版 IOSurface 像素抓帧（当前 source 2/3 返回 95）与
+  `0627` 自测触发尚未做；scaler 原版提供者/`MaxNumLayers=1` 边界待确认。
 - **清理**：删除临时 paniclog 补丁 `0699-temp-paniclog-usb.patch`、bridge status/frame
   探针。
 - **验收**：三卷 userdata、Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog 复核；
@@ -62,7 +70,7 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
 本仓库是 16K P33 设备仓库（原 `UniXNU-kebab` 16K / csfix 线的延续），用于承载：
 
 - `package/`、`drivers/`、`firmware/`、`kits/` 等设备 kit 与驱动源码；
-- `patches/xnu-8796-kebab/` 按序回放的 XNU 板级补丁（当前迁移新增 `0621`–`0624` 等）；
+- `patches/xnu-8796-kebab/` 按序回放的 XNU 板级补丁（当前迁移新增 `0621`–`0631` 等）；
 - `board.toml`、`components.toml`、`scripts/`、`rootfs/`、`configs/` 等构建/设备配置；
 - 历史 bring-up 与 GPU/A650 资格记录仍保存在 `docs/`（含
   [`docs/STATUS.md`](docs/STATUS.md)、[`docs/GPU-ADRENO650-ARCHITECTURE.md`](docs/GPU-ADRENO650-ARCHITECTURE.md)、

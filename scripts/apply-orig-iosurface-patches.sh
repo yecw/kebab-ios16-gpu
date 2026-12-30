@@ -21,6 +21,10 @@ patches=(
 	"$repo/patches/xnu-8796-kebab/0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch"
 	"$repo/patches/xnu-8796-kebab/0626-kebab-orig-iosurface-reject-builtin-surface-capture.patch"
 	"$repo/patches/xnu-8796-kebab/0627-kebab-orig-iosurface-selftest-original-roots.patch"
+	"$repo/patches/xnu-8796-kebab/0628-kebab-orig-display-bind-backlight-to-original-service.patch"
+	"$repo/patches/xnu-8796-kebab/0629-kebab-orig-display-stop-compiling-builtin-scaler.patch"
+	"$repo/patches/xnu-8796-kebab/0630-kebab-orig-display-isolate-builtin-surface-calls.patch"
+	"$repo/patches/xnu-8796-kebab/0631-kebab-orig-display-stop-compiling-builtin-surface.patch"
 )
 
 for patch in "${patches[@]}"; do

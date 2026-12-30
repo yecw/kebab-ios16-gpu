@@ -1,33 +1,41 @@
 # 原版 IOSurface 迁移计划与可调用补丁
 
 日期：2026-12-30（Asia/Shanghai）。本文描述 `orig-display-migration` 上从内置
-`KebabSurface` 收到原版 `IOSurface` 的源码步骤。补丁已列入
-[`patches/xnu/series`](../patches/xnu/series)。这是源码/主机回放材料，不是实机资格。
-`docs/STATUS.md` 仍以 P3.2 / 0609 为公开资格记录。
+`KebabSurface` 收到原版 `IOSurface` 的步骤。补丁已列入
+[`patches/xnu/series`](../patches/xnu/series)。`docs/STATUS.md` 仍以 P3.2 / 0609 为
+公开资格记录；本页记录的是迁移分支的实机证据，不替代完整 M2/公开资格。
 
-## 当前阻塞
+> **2026-12-30 18:3x 更新**：`0625`–`0631` 已原生构建并在 P33 实机验证。
+> `origdisp14clean` 已完成原版 IOSurface 全屏 UI 帧、背光绑定、停编译内置 surface/scaler；
+> 仍不是 Metal/M2 全部完成，A650 BO 导入、原版抓帧、自测触发与清理尚未做。
 
-`0621`/`0622` 已拆开类名和服务名：内置根改名为 `KebabSurfaceRoot`，原版路径等待
-`IOCoreSurfaceRoot`。当前问题是双栈残留：
+## 背景与已关闭的双栈残留
+
+`0621`/`0622` 已拆开类名和服务名：内置根改名 `KebabSurfaceRoot`，原版路径等待
+`IOCoreSurfaceRoot`。当时的问题是双栈残留：
 
 - `board.toml` 预链接原版 `IOSurface` / `IOMobileGraphicsFamily` / `IOGPUFamily`；
 - `NativeLegacyDisplay` 只接受 `metaCast("IOSurface")`；
-- 内置 `KebabSurface.cpp` 仍编译，且在本补丁之前仍匹配并注册 `KebabSurfaceRoot`；
+- 内置 `KebabSurface.cpp` 仍编译并匹配/注册 `KebabSurfaceRoot`；
 - USB capture source 2/3 仍按内置整数 ID 查表。
 
-两套对象、ID 表、用户客户端和内存模型不互通。后续表面寿命、抓帧和 GPU BO 导入会对不上。
+`0625`–`0631` 已关闭上述残留：内置 `KebabSurfaceRoot` 不再发布；内置 surface/scaler
+对象不再编译；`KebabFramebuffer.cpp` 仅保留硬件观测/背光/GPU 等辅助函数，内置
+`KebabAppleCLCD` 启动与呈现路径已隔离为不可用，背光改绑到原版 display 服务。
 
 ## 本分支新增补丁
 
 这些补丁接在当前 series（含 `0621`–`0624` 与临时 `0699`）之后。
 
-| 补丁 | 作用 | 不做的事 |
+| 补丁 | 作用 | 边界 / 未做 |
 | --- | --- | --- |
-| `0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch` | 从 KEBAB `KernelConfigTables` 去掉 `KebabSurfaceRoot` personality；`start` 不再 `registerService` | 不停编译 `KebabSurface.cpp`；不删除旧 framebuffer/scaler 翻译单元 |
-| `0626-kebab-orig-iosurface-reject-builtin-surface-capture.patch` | USB capture source 2/3 明确返回 95，不再把内置 ID 当成 compositor 帧 | 尚未改接到原版 IOSurface 像素抓取 |
-| `0627-kebab-orig-iosurface-selftest-original-roots.patch` | 自测按名字等待 `IOCoreSurfaceRoot`，显示等待 `IOMobileFramebuffer`；清单不再写内置类名 | 不把 selector 13 的内置 `limits[0x16]==1` 套到原版根上凑 PASS |
-
-`KebabSurface.cpp`、未启动的 `KebabAppleCLCD` 和未启动的 `KebabSoftwareScaler` 仍留在树里，供后续阶段隔离。背光仍挂在未 start 的旧 framebuffer 上，本批补丁不假装亮度已恢复。
+| `0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch` | 从 KEBAB `KernelConfigTables` 去掉 `KebabSurfaceRoot` personality；`start` 不再 `registerService` | 保留 `KebabSurfaceRoot` 类定义供历史参考 |
+| `0626-kebab-orig-iosurface-reject-builtin-surface-capture.patch` | USB capture source 2/3 明确返回 95，不再把内置 ID 当 compositor 帧 | 尚未改接到原版 IOSurface 像素抓取 |
+| `0627-kebab-orig-iosurface-selftest-original-roots.patch` | 自测按名字等待 `IOCoreSurfaceRoot`，显示等待 `IOMobileFramebuffer`；manifest 不再写内置类名 | 不把 selector 13 的内置 `limits[0x16]==1` 套到原版根上凑 PASS；实机尚未触发自测 |
+| `0628-kebab-orig-display-bind-backlight-to-original-service.patch` | 在 `KebabFramebuffer.cpp` 导出 `kebab_orig_display_backlight_bind()`，把 native backlight child 绑到当前原版 display 服务（原 start/bind 只有旧 framebuffer 会调用） | 仍等待真实 DCS command/readback qualification 才发布 BrightnessControl；本批不假装亮度服务已发布 |
+| `0629-kebab-orig-display-stop-compiling-builtin-scaler.patch` | 从 `iokit/conf/files.arm64` 去掉 `KebabSoftwareScaler.cpp`；原版 `AppleM2ScalerCSCDriver` 为 scaler 提供者 | `KebabSoftwareScaler.cpp` 源码与主机测试仍在树中；不重启内置 scaler |
+| `0630-kebab-orig-display-isolate-builtin-surface-calls.patch` | 隔离 `KebabFramebuffer.cpp` 内最后的内置 surface 调用：移除 `KebabSurface` 字段/创建/释放，`KebabAppleCLCD::present` 置空，旧 userclient default/copy surface selector 返回 unsupported | `KebabFramebuffer.cpp` 仍编译（含 DSI/背光/GPU 等辅助函数）；内置 `KebabAppleCLCD` 不可启动/不呈现 |
+| `0631-kebab-orig-display-stop-compiling-builtin-surface.patch` | 从 `iokit/conf/files.arm64` 去掉 `KebabSurface.cpp`；内核不再包含内置 surface 对象/用户客户端 | `KebabSurface.cpp` 源码与历史测试保留在仓库；`KebabSurfaceRoot` NEGRONI 项不影响 KEBAB |
 
 ## macOS 上调用
 
@@ -47,26 +55,64 @@ python3 scripts/tests/orig-iosurface/run-replay-checks.py --xnu /path/to/xnu-879
 构建仍走现有 P33 / `unixnu build kernel` 流程。只刷已确认设备的 `boot_b`。不要写
 userdata，不要重放 PAS13/`PIPAGPU`。
 
-## 建议实机核对（尚未做）
+## 实机核对清单与结果
 
-仅 `boot_b`：
+仅 `boot_b`。保留硬件 Root/nonce、既有 class bank/systembag、加密 Data、原版
+MACF/ACL/Sandbox、原 watchdog。`supportedFrameInfo` 保持 20H392 三参数。
 
-1. ioreg 中名为 `IOCoreSurfaceRoot` 的服务来自原版 IOSurface；没有 `KebabSurfaceRoot`。
-2. 原版框架 create/lookup/map 一个小表面，记录 ID、宽高、stride、alloc。失败保持失败。
-3. backboardd 仍能 swap/retire。
-4. USB capture source 2/3 返回失败，而不是黑帧或空表成功。
-5. 后段帧与人工 UI 分开记录。服务注册、进程存活、前 4 帧启动 logo 都不算完成。
+### A. `origdisp12ios`（0625–0627 首次实机验证）+ `origdisp14clean`（0625–0631 收口）
 
-保留硬件 Root/nonce、既有 class bank/systembag、加密 Data、原版 MACF/ACL/Sandbox、
-原 watchdog。`supportedFrameInfo` 保持 20H392 三参数。
+当前稳定候选：`maintenance/t12-a650-origdisp14clean/boot-t12-a650-origdisp14clean.img`
+- boot img sha256 `3ec6bcd7a5f358f2ab056cde52a9b272434080c4ac48cd8d91ef8bb86d432fd6`
+- adapted kernel `79db8533…`（policy offset 31279675），raw kernel `132665bf…`
+- 构建日志 `build-origdisp-iosurface3b.log`，运行日志 `maintenance/t12-a650-origdisp14clean/live.log`
 
-## 后续阶段（本批补丁未做）
+前序验证候选：`origdisp12ios`（0625–0627，raw `e3f69af9…`）、`origdisp13bl`
+（+0628/0629，raw `b601b362…`）。`origdisp14clean` 实机结果：
 
-1. 把仍编译的 `kebab_surface_*` 生产调用隔离或改接原版 IOSurface。
-2. 停止编译内置表面对象；删除旧 framebuffer 前先给背光一个不依赖内置表面的绑定位点。
-3. 在只有原版 IOSurface 的内核上重新资格化表面寿命与后段帧。
-4. 然后才做 A650 对原版 IOSurface 的 GPU BO 导入。
-5. scaler：预链接供体确认的原版提供者，或继续明确 `MaxNumLayers=1`。不得重新 start
-   内置 `KebabSoftwareScaler`。
+1. **单一原版 surface 根**：启动日志无 `KEBAB SURF: KebabSurfaceRoot registered`；
+   0625 已去掉 KEBAB personality。`IOMobileFramebufferLegacy` 注册成功；
+   `IOMFB_FDR_Loader`/`backboardd`/`aggregated` 均打开原版用户客户端（clients=7）。
+2. **原版 IOSurface create/lookup/map 实际路径**：CA/backboardd 创建并使用真实原版
+   IOSurface；`NativeLegacyDisplay` 的绑定 getter 读到
+   `1080x2400, stride=4352, fmt=0x42475241, planes=0, alloc=10444800`（对象指针
+   `0xfffffe130177c4b0`/`0xfffffe130177c940`），经 `metaCast("IOSurface")` 与 descriptor
+   拷贝到 GOP。独立"小表面 create/lookup/map"脚本尚未单独编写；当前证据来自真实
+   compositor 帧路径。
+3. **swap/retire 与稳定性**：t=240s 时 swaps=21、retire=21，无 swap reject、无 surface
+   reject；`SpringBoard pid=26`、`backboardd pid=56`、`aggregated pid=74` 存活；
+   `KEBAB SHELL: original20H392 result=0 state=2 checkin-completed=1`；watchdog
+   `clients=1 polls=210 beats=22 enabled=1`；>240s 无 panic。
+4. **capture source 2/3 拒绝**：串口 `@F1` 协议（`KC_OPEN` source=2/3）均返回
+   `kind=KC_ERROR(5), error=95`，见
+   `maintenance/t12-a650-origdisp14clean/capture-test.log`。
+5. **后段帧与启动 logo 分开**：前 14 个非黑帧为启动 logo（≈28k 像素，bbox
+   447,1028–633,1260）；frame #14–#16 为全屏内容（2,558,046 / 2,591,997 /
+   2,591,997 非黑像素，bbox 0,0–1079,2399）；中间有 5 个 blank 帧。未做人工视觉确认。
+6. **背光绑定位点**：`KEBAB GOPDISP: native backlight bind ok (publication waits for DCS
+   qualification)`；原版 display 服务下已挂 `KebabBacklightControl` 子节点（未发布，
+   等待真实 DCS qualification）。
+7. **内置 surface/scaler 停编译**：内核无 `KebabSurface`/`KebabSoftwareScaler` 对象/符号；
+   仅 `KebabFramebuffer.cpp` 保留为硬件辅助库，内置呈现路径隔离。
 
-不引入 MiniIOSurface，不放宽 Sandbox，不把 kext load 返回 0 写成迁移完成。
+限制：本候选仍带临时状态/帧/表面探针与 `0699` paniclog 补丁；`0627` 自测未触发
+（需 `kebab_driver_test=1`）；原版 IOSurface 像素抓帧未实现（source 2/3 仍返回 95）；
+logical 1125×2436 与 BrightnessControl 发布未完成；A650 GPU/Metal 尚未接入原版
+IOGPUFamily；尚未完成完整 M2/M4。
+
+## 后续阶段
+
+1. **A650 对原版 IOSurface 的 GPU BO 导入**（下一步主线）：在只有原版 IOSurface 的
+   内核上接入 A650 GPU 内存/BO 导入与显示 fence；当前 `pg=15` 启动不发布 accelerator。
+2. **原版 IOSurface 像素抓帧**（可选/调试支撑）：把 USB capture source 改接到原版
+   surface 或明确保持 95 拒绝；不得把内置 ID 当原版帧。
+3. **scaler**：原版 `AppleM2ScalerCSCDriver` 已预链接；继续确认原版 provider 或明确
+   `MaxNumLayers=1`；不得重新 start 内置 `KebabSoftwareScaler`。
+4. **logical 1125×2436 / 背光发布**：当前显示报物理 1080×2400；BrightnessControl 仍需
+   DCS qualification 才能发布。
+5. **清理与资格重跑**：删除临时 `0699` paniclog 补丁、bridge 状态/帧/表面探针；触发
+   `0627` 自测（需腾出 `kebab_driver_test=1` 启动参数或等效入口）；复核三卷 userdata、
+   Preboot/加密 Data、MACF/ACL/Sandbox/owner/watchdog、SpringBoard 可恢复性；更新
+   `PLAN-METAL-16K`、`README`、手交文档并按里程碑提交。
+
+不引入 MiniIOSurface，不放宽 Sandbox，不把 kext load 返回 0 或服务注册写成迁移完成。

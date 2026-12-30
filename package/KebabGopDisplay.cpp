@@ -31,6 +31,13 @@ extern "C" IOService *native_legacy_display_allocate(void);
 extern "C" boolean_t PE_parse_boot_argn(const char *, void *, int);
 extern kern_return_t OSKextLoadKextWithIdentifier(const char *);
 extern "C" volatile uint64_t native_legacy_c2_stats[8];
+extern "C" uint64_t native_legacy_surface_width(OSObject *);
+extern "C" uint64_t native_legacy_surface_height(OSObject *);
+extern "C" uint64_t native_legacy_surface_stride(OSObject *);
+extern "C" uint32_t native_legacy_surface_format(OSObject *);
+extern "C" uint64_t native_legacy_surface_allocation(OSObject *);
+extern "C" uint32_t native_legacy_surface_planes(OSObject *);
+extern "C" bool kebab_orig_display_backlight_bind(IOService *);
 
 static volatile uint32_t g_load_kr[3] = { 0xdead, 0xdead, 0xdead };
 static volatile uint32_t g_surface_root_seen = 0, g_display_allocated = 0, g_display_started = 0;
@@ -98,19 +105,29 @@ void native_legacy_pm_observed(unsigned, IOReturn, unsigned long) {}
 void native_legacy_frame_observed(unsigned kind, uint64_t count, uint64_t minx, uint64_t miny, uint64_t maxx, uint64_t maxy)
 {
     uint32_t n = kind == 0 ? ++g_content_frames : ++g_blank_frames;
-    if (n <= 8 || (n % 600) == 0) {
+    if (n <= 16 || (n % 600) == 0) {
         IOLog("KEBAB GOPDISP: frame #%u kind=%u count=%llu bbox=%llu,%llu-%llu,%llu\n",
               n, kind, count, minx, miny, maxx, maxy);
     }
 }
 void native_legacy_frame_colors_observed(const uint32_t *, const uint64_t *, uint64_t) {}
-void native_legacy_swap_validation_observed(bool accepted, unsigned reason, const void *, const void *)
+void native_legacy_swap_validation_observed(bool accepted, unsigned reason, const void *request, const void *surfaceObject)
 {
     static unsigned n = 0;
     n++;
     if (!accepted) g_swap_rejects++;
     if (!accepted && (n == 1 || (n % 100) == 0)) {
         IOLog("KEBAB GOPDISP: swap rejected reason=%u count=%u\n", reason, n);
+    }
+    if (accepted && surfaceObject && n <= 4) {
+        OSObject *surface = (OSObject *)(uintptr_t)surfaceObject;
+        uint32_t dims[2] = {};
+        if (request) memcpy(dims, (const unsigned char *)request + 816, sizeof(dims));
+        IOLog("KEBAB GOPDISP: surface accepted #%u req=%ux%u obj=%p real=%llux%llu str=%llu fmt=0x%x pl=%u alloc=%llu\n",
+              n, dims[0], dims[1], surface,
+              native_legacy_surface_width(surface), native_legacy_surface_height(surface),
+              native_legacy_surface_stride(surface), native_legacy_surface_format(surface),
+              native_legacy_surface_planes(surface), native_legacy_surface_allocation(surface));
     }
 }
 void native_legacy_surface_rejected(uint64_t w, uint64_t h, uint32_t fmt, uint32_t planes, uint64_t stride, uint64_t alloc, uint64_t len)
@@ -262,6 +279,11 @@ static void kebab_gop_start_thread(void *, wait_result_t)
                 g_display_started = started;
                 IOLog("KEBAB GOPDISP: NativeLegacyDisplay start %s (%ux%u @ 0x%llx)\n",
                       started ? "ok" : "failed", video.v_width, video.v_height, base);
+                if (started) {
+                    bool bound = kebab_orig_display_backlight_bind(display);
+                    IOLog("KEBAB GOPDISP: native backlight bind %s (publication waits for DCS qualification)\n",
+                          bound ? "ok" : "failed");
+                }
             }
         }
     }
