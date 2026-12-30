@@ -1,3 +1,7 @@
+## 2026-12-30 · 电池电量显示计划
+
+已写入 [BATTERY-DISPLAY-PLAN.md](BATTERY-DISPLAY-PLAN.md)。电池百分比与充电状态 UI **尚未资格化**。本条不改写下列历史验收原文。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的
