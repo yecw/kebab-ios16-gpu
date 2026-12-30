@@ -518,3 +518,7 @@ device:patches/xnu-8796-kebab/0632-kebab-orig-iosurface-selftest-open-close-only
 # Original display capture: source 2 maps the firmware GOP read-only and returns a
 # stable BGRA panel snapshot (source 3 original IOSurface ID capture stays rejected).
 device:patches/xnu-8796-kebab/0633-kebab-orig-display-capture-gop-source2.patch
+
+# Original display: vblank snapshots (used by DCS/DCLK qualification gates) read the
+# NativeLegacyDisplay hardware-IRQ clock when the built-in framebuffer is not started.
+device:patches/xnu-8796-kebab/0634-kebab-orig-display-use-nld-vblank-snapshot.patch

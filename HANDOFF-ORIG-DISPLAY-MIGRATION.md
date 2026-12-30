@@ -1,5 +1,21 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 21:40 更新 — DCS 资格通过并发布 BrightnessControl
+
+- 0634 + bridge NLD 硬件 IRQ sampler（INTID115，8ms，`KebabVblankStep`）：候选
+  `origdisp20vblank5`（raw `524135ed…`, adapted `4beed218…`, boot `b2b93890…`）实测
+  `display irq start rc=0`；`DSIPROBE` 返回 `error=0 count=9 power=9c
+  brightness=399/349/399 id=a5/5/1 software-delta=0`（真实硬件 IRQ mode=1、无软件
+  fallback、真实 DCS 读回/恢复），并 `native backlight-control published`。此前
+  gopcap3 DSIPROBE error=95 的原因已解决。
+- 发布后：UI state=2（偶发瞬时 1）、SpringBoard/backboardd/aggregated 存活、无 panic；
+  `BBOARD?` 出现 CA display-index=0 software-path=1 current=1（原 current=3），原
+  `BACKLIGHT DISPLAY ready` 仍 0，最终空闲 GOP blank。后续需人工唤醒/背光消费端/CA
+  display 重选确认，以及每次启动后 DCS 资格流程（当前手动 `DSIPROBE`，未自创自动策略）。
+- 设备运行 `origdisp20vblank5`；未发布 accelerator/插件；禁止 PAS13/PIPAGPU。M4 仍需
+  插件 addon/trust 交付与授权。
+
+
 ## 2026-12-30 21:20 更新 — GOP 抓帧、空屏与背光资格发现
 
 - 新增 `0633` + `KebabGopDisplay.cpp`：capture source 2 读取 NLD `bootMapping`；候选
@@ -147,6 +163,9 @@
 - 参数仍是 606B 旧串（`pg=15`，未加 `fb-gpu`/debug/-v）；legacy 显示 flags 由 `KebabGopDisplay.cpp` 的 `kebab_parse_boot_argn` 默认值提供。
 
 ## 5. 当前已工作链路
+
+> 注：§5–§7 为 2026-12-30 20:00 前基线记录；当前状态以顶部时间更新与 `docs/M2-CLEAN-QUALIFICATION.md` 为准。
+
 
 - 预链接组件 32 个：含原版 `com.apple.iokit.IOSurface`、`IOGPUFamily`、`IOMobileGraphicsFamily` 及依赖；原版 `IOCoreSurfaceRoot` 服务生效。
 - `KebabGopDisplay.cpp`（`package/`）：

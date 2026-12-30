@@ -1,4 +1,4 @@
-# M2 原版显示栈收口与干净候选（2026-12-30 21:2x）
+# M2 原版显示栈收口与干净候选（2026-12-30 21:4x）
 
 对象：kebab / SM8250 / 16 KiB XNU 8796.141.3 / iOS 16.7.16 20H392，分支
 `orig-display-migration`。本文记录 M2 显示依赖的清理、干净候选实机证据与可选项
@@ -7,7 +7,7 @@ selftest 的已知问题；不是 M4 Metal 资格。
 ## 1. 清理与候选
 
 - 临时 `0699-temp-paniclog-usb.patch` 已从 `patches/xnu/series` 移除并删除；series 现
-  491 项（含 `0625`–`0633`）。`scripts/apply-orig-iosurface-patches.sh` 同步到 0633。
+  492 项（含 `0625`–`0634`）。`scripts/apply-orig-iosurface-patches.sh` 同步到 0634。
 - `0632-kebab-orig-iosurface-selftest-open-close-only.patch`：修复 0627 自测对原版
   `IOSurfaceRootUserClient` 调用 legacy `externalMethod(13)` 的问题。20H392 的
   `IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod` 会 panic
@@ -18,6 +18,12 @@ selftest 的已知问题；不是 M4 Metal 资格。
   （`native_legacy_gop_mapping_observed` 已收到该映射；`snapshotLocked`/J716f
   `screen.snapshot` 同源），返回带 `nonblack`/`bbox` 遥测的 GOP 稳定 BGRA 快照；
   **source 3 原版 IOSurface 整数 ID 抓帧仍返回 95**。
+- `0634-kebab-orig-display-use-nld-vblank-snapshot.patch` + `package/KebabGopDisplay.cpp`
+  sampler：原版显示栈激活时，`kebab_fb_vblank_snapshot()` 读取 bridge 的 NLD vblank
+  快照；bridge 在首帧 transfer 后调用 `kebab_display_irq_start()` 并每 8ms 采样
+  INTID115 显示 IRQ 邮箱，用 `KebabVblankStep` 产生 mode/hardware/software/seen，保持
+  DCS/DCLK 资格门槛的“真实硬件 IRQ、无软件 fallback”语义（参考 built-in
+  `KebabAppleCLCD::vsyncFired`）。
 - `package/KebabGopDisplay.cpp`：ABI/AGX 探针改由启动参数 `kebab-m3-probe` 控制
   （默认关）；状态/帧/表面/客户端 vptr 详细日志由 `kebab-gop-dbg` 控制（默认关）；默认
   仅保留生命周期和有界 first-swap/retire/client 日志。
@@ -33,6 +39,11 @@ selftest 的已知问题；不是 M4 Metal 资格。
   - raw kernel `cf8964f6f161e296fc6c1be7c739cdb6b1b92eea021b98879812e80fc142435c`
   - adapted kernel `2d319904b96c52900fe37b52dc60f5fa0e080628496c3b2e8a2c5b8bbc15c216`
   - boot args 606B；含 0632 + 0633，无 0699；构建日志 `build-origdisp-gopcap3.log`
+- DCS/背光候选：`maintenance/t12-a650-origdisp20vblank5/boot-t12-a650-origdisp20vblank5.img`
+  - boot img sha256 `b2b938902a5eb34f29457cb06082c9f2993300e2eafbb0ec9822490d73ea46e3`
+  - raw kernel `524135ed0b662c8b4fc2cedbc36d8d9bb78166adeca82a6c8f38a15becb37800`
+  - adapted kernel `4beed218a35938b15e4df1784d7d1e4abfbcafc5d6b29f78b71e0cfc69606c44`
+  - boot args 606B；含 0632 + 0633 + 0634，无 0699；构建日志 `build-origdisp-vblank5.log`
 
 ## 2. 干净候选实机结果（`origdisp17m2final/live.log`）
 
@@ -71,7 +82,34 @@ selftest 的已知问题；不是 M4 Metal 资格。
   `DSIPROBE` 返回 `result error=95 count=0 ... software-delta=0`（无硬件写入）。
 - 结论：**全屏 UI 确实进入了实际 GOP/扫描输出内存**（此前只有 source surface 帧扫描，
   现在有 scanout 内存证据）；但随后 CA 提交 blank 帧使 GOP 清空，最终无人交互时屏幕为
-  空屏/可能休眠。是正常自动锁屏还是 backlight 未发布导致，需要后续人工唤醒/背光资格确认。
+  空屏/可能休眠。
+
+### 2.2 DCS 资格与 BrightnessControl 发布（`origdisp20vblank5`）
+
+`0634` 接入 NLD 硬件 vblank 采样后，`origdisp20vblank5` 上 `KEBAB GOPDISP: display
+irq start rc=0 (vblank sampler)`；串口执行既有 `DSIPROBE`：
+
+```
+KEBAB DSIPROBE: result error=0 count=9 power=9c brightness=399/349/399 id=a5/5/1 software-delta=0; PIO panel read and restored DCS51 brightness test
+KEBAB BACKLIGHT: native backlight-control published after real DCS qualification; nominal540nits/2047levels, linear reference profile
+KEBAB DSIPROBE: end;
+```
+
+- 含义：真实硬件 IRQ mode=1；`software-delta=0` 表示测试期间没有软件 fallback
+  （`KebabNativeDsiProbe.h` 的最终检查要求 `after[3]==before[3]` 且 `after[4]==before[4]`）；
+  真实 DCS 读 `0a/52/da/db/dc`（power `0x9c`, id `a5/5/1`），DCS51 亮度 `399 → 349 → 399`
+  读回并恢复，`count=9`；`KebabBacklightControl` 已注册发布（`native backlight-control
+  published`）。
+- 之前 `origdisp19gopcap3` 的 `DSIPROBE error=95 count=0` 原因是 built-in
+  `KebabAppleCLCD` 未启动，`kebab_fb_vblank_snapshot()` 读到 mode=0 且 INTID115 IRQ 未开启；
+  0634 用原版 NLD 的硬件 IRQ 观察补齐该门槛，未放宽检查条件。
+- 发布后观察：`UI?` 多数为 `state=2 checkin-completed=1`（偶发瞬时 `state=1`），
+  SpringBoard/backboardd/aggregated 存活，无 panic；`BBOARD?` 出现 `CA display-index=0
+  software-path=1 current=1`（原先 current 为 display-index=3），原 IOMFB 观察器的
+  `BACKLIGHT DISPLAY ready` 仍为 0；最终空闲 GOP 仍为 blank。是否正常自动锁屏/背光消费者
+  匹配/CA display 重选需后续人工唤醒与 IORegistry 核对。
+- 注意：`DSIPROBE` 是每次启动后需手动触发的既有维护命令；重建后 BrightnessControl 不会
+  自动发布，需重新执行 `DSIPROBE`（或后续设计受控的启动资格流程，未自创）。
 
 ## 3. 可选 selftest 结果与已知问题
 
@@ -131,6 +169,7 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
 | 完整预链接与实机候选 | clean prelink 通过；`origdisp17m2final` 启动、显示、SpringBoard state=2、>240s 无 panic | 通过 |
 | 后段帧与 UI | `origdisp14clean`/`origdisp16agx` source 扫描帧 #14–#16 全屏 UI 2.56M/2.59M 非黑像素；`origdisp19gopcap3` GOP source 2 抓帧实测全屏 UI `2591997` 非黑像素 bbox 0,0–1079,2399；SpringBoard state=2 | 通过（自动像素证据 + checkin；未人工目视；随后 CA blank 帧使最终空闲态为空屏，见 §2.1） |
 | capture source 2/3 | source 3 仍返回 95；source 2 改接原版 `bootMapping` 后可用，能抓 GOP 全屏 UI 与 blank 状态（0633） | 通过（source 2 GOP 抓帧；source 3 原版 IOSurface ID 仍待实现） |
+| DCS 资格 / 背光服务 | `origdisp20vblank5`：真实硬件 IRQ mode=1、无软件 fallback；`DSIPROBE error=0 count=9 brightness=399/349/399`；`native backlight-control published`（0634 + sampler） | 通过（需每次启动后执行 `DSIPROBE`；最终屏幕可见性/消费端匹配待确认） |
 
 **M2 显示依赖判定：达到干净候选门槛**（仍非 M4/Metal 完成；selftest 可选项目前不可用）。
 
@@ -148,10 +187,10 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
    `docs/ACCELERATOR-ABI-20H392.md` 第 7 节），不能套用旧 736 参考。
 3. A650 对原版 IOSurface 的 GPU BO 导入与显示 fence；原版 IOSurface 整数 ID 抓帧
    （source 3，仍返回 95）。
-4. 最终空屏/背光：`DSIPROBE` 当前因 `kebab_native_dsi_probe` 依赖 built-in
-   `KebabFramebuffer` 的 `kebab_fb_vblank_snapshot()`（`before[0]==1`）而返回
-   `error=95 count=0`，BrightnessControl 仍不能发布；需把 DCS 资格路径适配到
-   `NativeLegacyDisplay` 的 vblank/backlight 服务，再验证最终屏幕可见性与亮度。
+4. 最终空屏/背光：DCS 资格与 `KebabBacklightControl` 发布已通过（0634 + 硬件 IRQ
+   sampler；需启动后执行 `DSIPROBE`）；仍需确认最终空闲空屏是正常自动锁屏还是背光/
+   CA display 重选（发布后 `CA display-index=0 software-path=1`、原 `BACKLIGHT DISPLAY
+   ready` 仍 0、GOP 最终 blank）；必要时设计受控的启动资格流程（不自创）并做人工唤醒确认。
 5. selftest 独立维护 profile 设计（tool=12 白名单不允许 driver_test）、logical
    1125×2436、人工 UI 目视确认。
 

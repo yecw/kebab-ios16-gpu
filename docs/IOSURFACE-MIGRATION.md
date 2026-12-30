@@ -5,11 +5,12 @@
 [`patches/xnu/series`](../patches/xnu/series)。`docs/STATUS.md` 仍以 P3.2 / 0609 为
 公开资格记录；本页记录的是迁移分支的实机证据，不替代完整 M2/公开资格。
 
-> **2026-12-30 21:2x 更新**：`0625`–`0633` 已原生构建；临时 `0699` 与默认探针已清理/门控；
+> **2026-12-30 21:4x 更新**：`0625`–`0634` 已原生构建；临时 `0699` 与默认探针已清理/门控；
 > `origdisp17m2final` 为 M2 干净候选，`origdisp19gopcap3` 增加 GOP source 2 抓帧验证；M2 显示
 > 依赖见 [`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。GOP 抓帧实测到全屏 UI
-> （2,591,997 非黑像素），随后 CA blank 帧使最终空闲态为空屏；`DSIPROBE` 因 built-in vblank
-> 门槛返回 error=95 count=0。仍不是 Metal/M4 完成。
+> （2,591,997 非黑像素），随后 CA blank 帧使最终空闲态为空屏；`0634` + NLD 硬件 IRQ
+> sampler 后 `DSIPROBE` 通过并发布 `KebabBacklightControl`（真实 DCS 读回/恢复，硬件
+> mode=1，无软件 fallback）。仍不是 Metal/M4 完成。
 
 ## 背景与已关闭的双栈残留
 
@@ -40,6 +41,7 @@
 | `0631-kebab-orig-display-stop-compiling-builtin-surface.patch` | 从 `iokit/conf/files.arm64` 去掉 `KebabSurface.cpp`；内核不再包含内置 surface 对象/用户客户端 | `KebabSurface.cpp` 源码与历史测试保留在仓库；`KebabSurfaceRoot` NEGRONI 项不影响 KEBAB |
 | `0632-kebab-orig-iosurface-selftest-open-close-only.patch` | 修复 0627 自测：原版 `IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod(13)` 会 panic；改为只做名字匹配、打开与关闭 | 后续“selftest panic”已定位为 APFS tool=12 白名单不允许 `kebab_driver_test=1`（非 selftest 崩溃）；tool=1 下 surface/display/CPX/UFS 子项 PASS；正常启动保持默认关闭 |
 | `0633-kebab-orig-display-capture-gop-source2.patch` | 新增 GOP source 2 抓帧：经 `KebabGopDisplay.cpp` 保存的 NLD `bootMapping` 读取 scanout 内存，返回稳定 BGRA + nonblack/bbox；参考 J716f `screen.snapshot` 与 NLD `snapshotLocked` | source 3 原版 IOSurface 整数 ID 抓帧仍未实现（返回 95） |
+| `0634-kebab-orig-display-use-nld-vblank-snapshot.patch` | 原版显示栈激活时 `kebab_fb_vblank_snapshot()` 读取 NLD 硬件 IRQ vblank 快照；bridge 首帧后启动 INTID115 采样线程（8ms，KebabVblankStep）供 DCS/DCLK 资格门槛使用 | 保持“真实硬件 IRQ、无软件 fallback”检查；需启动后执行 `DSIPROBE` 才发布 BrightnessControl |
 
 ## macOS 上调用
 
@@ -103,13 +105,14 @@ MACF/ACL/Sandbox、原 watchdog。`supportedFrameInfo` 保持 20H392 三参数�
 后续清理与 M2 收口：临时 `0699` patch 已移除；状态/帧/表面诊断由 `kebab-gop-dbg`
 门控、M3 类/AGX 探针由 `kebab-m3-probe` 门控（默认均关）；干净候选
 `origdisp17m2final` 已验证显示、客户端、watchdog、SpringBoard `state=2
-checkin-completed=1` 与 capture 2/3 返回 95；`origdisp19gopcap3`（含 0633）进一步用 GOP
+checkin-completed=1` 与 capture 2/3 返回 95；`origdisp19gopcap3`（含 0633）用 GOP
 source 2 抓帧证实全屏 UI 进入扫描内存（2,591,997 非黑像素），随后 CA blank 帧使最终空闲态
-为空屏；`DSIPROBE` 当前因 built-in vblank 门槛返回 error=95 count=0，BrightnessControl 未
-发布。详见 [`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。可选 selftest 的
-“后续 panic”已定位为 APFS tool 策略冲突，正常启动保持默认关闭、不作 M2 门槛。
-logical 1125×2436 与 BrightnessControl 发布未完成；A650 GPU/Metal 尚未接入/发布；
-尚未完成 M4。
+为空屏；`origdisp20vblank5`（含 0634 + 硬件 IRQ sampler）使 `DSIPROBE` 通过：
+`error=0 count=9 power=9c brightness=399/349/399 id=a5/5/1 software-delta=0`，并发布
+`KebabBacklightControl`。详见 [`M2-CLEAN-QUALIFICATION.md`](M2-CLEAN-QUALIFICATION.md)。
+可选 selftest 的“后续 panic”已定位为 APFS 工具策略冲突，正常启动保持默认关闭、不作 M2
+门槛。logical 1125×2436 与最终屏幕可见性/CA display 重选/背光消费端匹配仍未完成；A650
+GPU/Metal 尚未接入/发布；尚未完成 M4。
 
 ## 后续阶段
 
@@ -121,10 +124,10 @@ logical 1125×2436 与 BrightnessControl 发布未完成；A650 GPU/Metal 尚未
    （GOP）；source 3 原版 IOSurface 整数 ID 仍保持 95 拒绝。
 3. **scaler**：原版 `AppleM2ScalerCSCDriver` 已预链接；继续确认原版 provider 或明确
    `MaxNumLayers=1`；不得重新 start 内置 `KebabSoftwareScaler`。
-4. **logical 1125×2436 / 背光发布**：当前显示报物理 1080×2400；`DSIPROBE` 在原版显示栈
-   上因 `kebab_native_dsi_probe` 依赖 built-in `kebab_fb_vblank_snapshot()` 而返回
-   `error=95 count=0`，需适配 NLD vblank/backlight 服务后才能做 DCS qualification 与
-   BrightnessControl 发布；随后确认最终空屏是正常自动锁屏还是背光未发布。
+4. **logical 1125×2436 / 背光发布**：当前显示报物理 1080×2400；`0634` + NLD 硬件 IRQ
+   sampler 后 `DSIPROBE` 已通过并发布 `KebabBacklightControl`（真实 DCS 读回/恢复，硬件
+   mode=1，无软件 fallback）；仍需确认最终空屏/CA display-index 0 software-path/背光
+   消费端匹配，以及设计每次启动后的受控资格流程（当前需手动 `DSIPROBE`）。
 5. **selftest 后续**：已定位先前“后续 panic”为 APFS tool=12 策略白名单不允许
    `kebab_driver_test=1`；`0632` 修复 legacy externalMethod 问题；tool=1 维护 profile 下
    surface/display/CPX/UFS 子项 PASS；正常启动保持 `kebab_driver_test` 关闭。

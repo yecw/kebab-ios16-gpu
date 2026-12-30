@@ -8,8 +8,8 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
 > **2026-12-30 13:59 暂停交接**：最新状态、根因、镜像和后续任务见
 > [`HANDOFF-ORIG-DISPLAY-MIGRATION.md`](HANDOFF-ORIG-DISPLAY-MIGRATION.md)。
 > 该文档是本分支当前事实来源；以下内容为仓库总览。
-> 21:2x 更新：M2 显示栈收口完成干净候选 `origdisp17m2final`，并新增 GOP capture source 2 验证
-> `origdisp19gopcap3`（`0625`–`0633`；
+> 21:4x 更新：M2 显示栈收口完成干净候选 `origdisp17m2final`，新增 GOP capture source 2
+> `origdisp19gopcap3` 与 DCS/背光资格 `origdisp20vblank5`（`0625`–`0634`；
 > 临时 `0699` 已移除、探针默认关闭）；M2 判定见
 > [`docs/M2-CLEAN-QUALIFICATION.md`](docs/M2-CLEAN-QUALIFICATION.md)，IOSurface 细节见
 > [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。
@@ -73,8 +73,9 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   `externalMethod` panic；后续“selftest panic”已定位为 `kebab_apfs_tool=12` 策略白名单
   不允许 `kebab_driver_test=1`（非 selftest 崩溃），selftest 在正常启动保持默认关闭、
   不作 M2 门槛；GOP capture source 2 已实现并实测到全屏 UI（2,591,997 非黑像素），但
-  source 3 原版 IOSurface ID 抓帧仍返回 95；GOP 随后被 CA blank 帧清空为最终空屏，
-  `DSIPROBE` 因 built-in vblank 门槛返回 error=95 count=0（BrightnessControl 未发布）；scaler 原版
+  source 3 原版 IOSurface ID 抓帧仍返回 95；GOP 随后被 CA blank 帧清空为最终空屏；
+  `0634` + NLD 硬件 IRQ sampler 后 `DSIPROBE` 通过（`error=0 count=9 brightness=399/349/399`）
+  并发布 `KebabBacklightControl`，最终屏幕可见性/CA display 重选/消费端匹配仍待确认；scaler 原版
   提供者/`MaxNumLayers=1` 边界待确认。
 - **清理**：`0699-temp-paniclog-usb.patch` 已移除；状态/帧/表面探针由 `kebab-gop-dbg`
   门控、M3 探针由 `kebab-m3-probe` 门控，默认关闭；`0632` 已纳入 series。

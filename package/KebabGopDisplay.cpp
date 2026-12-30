@@ -23,7 +23,9 @@
 #include <mach/kmod.h>
 #include <kern/thread.h>
 #include <kern/task.h>
+#include <kern/clock.h>
 #include <sys/proc.h>
+#include <Kernel/arm/KebabVblankClock.h>
 
 extern "C" kmod_info_t g_kernel_kmod_info;
 extern "C" void native_legacy_display_static_init(void) __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
@@ -38,6 +40,8 @@ extern "C" uint32_t native_legacy_surface_format(OSObject *);
 extern "C" uint64_t native_legacy_surface_allocation(OSObject *);
 extern "C" uint32_t native_legacy_surface_planes(OSObject *);
 extern "C" bool kebab_orig_display_backlight_bind(IOService *);
+extern "C" int kebab_display_irq_start(void);
+extern "C" void kebab_display_irq_snapshot(uint32_t out[16]);
 extern "C" void native_adreno_accelerator_static_init(void) __asm__("__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp");
 extern "C" IOService *native_adreno_accelerator_allocate(void);
 extern "C" unsigned native_adreno_accelerator_instance_size(void);
@@ -272,7 +276,63 @@ void native_legacy_retirement_observed(IOService *)
 }
 bool native_legacy_gpu_offer(void *, IOMemoryDescriptor *, uint64_t, uint32_t, uint32_t, uint32_t) { return false; }
 void native_legacy_gpu_fallback_observed(int) {}
-void native_legacy_vsync_observed(unsigned, unsigned) {}
+/* NativeLegacyDisplay owns the original display's software vsync tick. Sample
+ * the same hardware INTID115 display IRQ mailbox that the built-in
+ * KebabAppleCLCD timer used (KebabFramebuffer.cpp kebab_fb_vblank_snapshot /
+ * KebabVblankStep) so DCS qualification keeps its real-IRQ gate when the
+ * original display stack is active. */
+static KebabVblankClock g_nld_vblank_clock;
+static volatile uint32_t g_nld_vblank_mode, g_nld_vblank_started;
+static volatile uint64_t g_nld_vblank_hw, g_nld_vblank_sw, g_nld_vblank_seen;
+static void kebab_nld_vblank_sample(void)
+{
+    uint32_t irq[16];
+    kebab_display_irq_snapshot(irq);
+    uint64_t now = mach_absolute_time(), max_age;
+    nanoseconds_to_absolutetime(100000000, &max_age);
+    const uint64_t events = (uint64_t)irq[4] | ((uint64_t)irq[5] << 32);
+    const uint64_t last_irq = (uint64_t)irq[6] | ((uint64_t)irq[7] << 32);
+    (void)KebabVblankStep(&g_nld_vblank_clock, irq[0], events, last_irq, now, max_age);
+    __atomic_store_n(&g_nld_vblank_mode, g_nld_vblank_clock.mode, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_nld_vblank_hw, g_nld_vblank_clock.hardware, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_nld_vblank_sw, g_nld_vblank_clock.software, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_nld_vblank_seen, g_nld_vblank_clock.seen, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_nld_vblank_started, 1u, __ATOMIC_RELEASE);
+}
+void native_legacy_vsync_observed(unsigned, unsigned)
+{
+    /* The hardware mailbox sampler thread owns KebabVblankStep; the software
+     * vsync timer may run or idle independently. */
+}
+/* The built-in KebabAppleCLCD timer sampled the INTID115 IRQ mailbox at the
+ * refresh tick. NativeLegacyDisplay's software vsync timer only runs while a
+ * client asked for vsync notifications, so sample the same hardware mailbox
+ * from a bridge thread once the display has transferred its first frame. */
+static void kebab_nld_vblank_thread(void *, wait_result_t)
+{
+    /* Boot to the first compositor frame is often longer than 60 s. */
+    for (int i = 0; i < 30000 && !g_swaps; ++i) IOSleep(10);
+    if (!g_swaps) { IOLog("KEBAB GOPDISP: vblank sampler timed out waiting for first swap\n"); thread_terminate(current_thread()); return; }
+    int irqRc = kebab_display_irq_start();
+    IOLog("KEBAB GOPDISP: display irq start rc=%d (vblank sampler)\n", irqRc);
+    for (;;) {
+        kebab_nld_vblank_sample();
+        IOSleep(8);
+    }
+}
+extern "C" int native_legacy_vblank_snapshot(uint32_t out[8])
+{
+    if (!out || !__atomic_load_n(&g_nld_vblank_started, __ATOMIC_ACQUIRE)) return 0;
+    const uint64_t hw = __atomic_load_n(&g_nld_vblank_hw, __ATOMIC_ACQUIRE);
+    const uint64_t sw = __atomic_load_n(&g_nld_vblank_sw, __ATOMIC_ACQUIRE);
+    const uint64_t seen = __atomic_load_n(&g_nld_vblank_seen, __ATOMIC_ACQUIRE);
+    out[0] = __atomic_load_n(&g_nld_vblank_mode, __ATOMIC_ACQUIRE);
+    out[1] = (uint32_t)hw; out[2] = (uint32_t)(hw >> 32);
+    out[3] = (uint32_t)sw; out[4] = (uint32_t)(sw >> 32);
+    out[5] = (uint32_t)seen; out[6] = (uint32_t)(seen >> 32);
+    out[7] = 0;
+    return 1;
+}
 
 // Optional macOS/IOAV hooks unused on iOS 16.
 void native_legacy_swap_info_dispatch(void *, void *) {}
@@ -308,6 +368,8 @@ static void kebab_gop_status_thread(void *, wait_result_t)
 static void kebab_gop_start_thread(void *, wait_result_t)
 {
     IOLog("KEBAB GOPDISP: start thread\n");
+    thread_t vt = nullptr;
+    if (kernel_thread_start(kebab_nld_vblank_thread, nullptr, &vt) == KERN_SUCCESS) thread_deallocate(vt);
     PE_parse_boot_argn("kebab-gop-dbg", (void *)&g_debug, sizeof(g_debug));
     PE_parse_boot_argn("kebab-m3-probe", (void *)&g_m3_probe, sizeof(g_m3_probe));
     if (g_debug) {
