@@ -126,6 +126,14 @@ kind = "source"
 reference = "docs/IOSURFACE-MIGRATION.md"
 result = "记录原版 IOSurface 双栈残留、0625 至 0631 补丁、origdisp14clean 实机证据与后续阶段。"
 [[area.evidence]]
+kind = "device"
+reference = "maintenance/t12-a650-origdisp16agx/live.log"
+result = "20H392 预链接类 ABI：IOAcceleratorES 136 字节/168 vtable/[0,1,7] 覆写，IOGPU 704 字节；staged AGXAccelerator 实机构造成功但未发布（postModLoad=0、init=1、parentMatch=1、superMatch=1、instances=1，obj=0xfffffe1302134a40）。"
+[[area.evidence]]
+kind = "source"
+reference = "docs/ACCELERATOR-ABI-20H392.md"
+result = "记录 20H392 IOAcceleratorES ABI 推导、staged 构建/绑定、未发布对象探针证据与剩余 Metal/IOGPU/BO 导入边界。"
+[[area.evidence]]
 kind = "source"
 reference = "patches/xnu-8796-kebab/0625-kebab-orig-iosurface-unpublish-builtin-surface-root.patch"
 result = "停止匹配并注册内置 KebabSurfaceRoot，让原版 IOSurface 继续提供 IOCoreSurfaceRoot。"

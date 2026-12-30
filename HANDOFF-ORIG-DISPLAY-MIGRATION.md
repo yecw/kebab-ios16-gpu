@@ -1,5 +1,29 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 20:15 进展（20H392 IOAcceleratorES ABI 与 staged AGXAccelerator）
+
+- 在原版显示栈（`origdisp14clean`）上增加类 ABI 探针（`origdisp15abi2`）：实测 20H392
+  `IOAcceleratorES` 136 字节/168 vtable、仅 `[0,1,7]` 覆写；`IOGPU` **704 字节**（非旧参考
+  736）；`IOGPUDeviceUserClient` 304；IOAccelerator 不存在；AppleM2ScalerCSCDriver 1792
+  但实例 0。
+- 推导并固化 `scripts/data/ioaccelerator-base-abi-20H392.json`：metaclass
+  `0xfffffe000adee448`，vtable `0xfffffe000a201e78`，constructor aliases
+  `0x9d7d228/0x9d7d248`，non-deleting destructor thunk `0x9d7d26c`，getter `0x9d7d2b4`；
+  均经 IOGPUFamily GOT 核到原版 IOService C2/D2；IOGPUFamily text sha 与 20H392
+  参考一致。
+- `scripts/build-gpu-pipa-16k.py` 现编译并 staged `drivers/Adreno650/NativeAdrenoAccelerator.cpp`
+  （绑定 20H392 ABI、移除 `__mod_init_func`、全局化 static init）；`package/KebabGopDisplay.cpp`
+  在显示启动后先打印类 ABI，再仅在 metaclass 地址匹配时构造一个 **未发布** AGXAccelerator
+  对象并释放。
+- 实机 `origdisp16agx`：postModLoad=0、instance_size=136、obj=0xfffffe1302134a40、
+  vptr=0xfffffe00064a1f00、init=1、parentMatch=1、superMatch=1、instances=1；unpublished；
+  无 panic，显示/UI 回归 21 swaps/retire、全屏 UI 帧正常。仍未 attach/register、未加载
+  Metal 插件、未做 GPU 提交/BO 导入。
+- 详见 `kebab-ios16-gpu/docs/ACCELERATOR-ABI-20H392.md` 与
+  `maintenance/t12-a650-origdisp16agx/live.log`。下一步：IOGPU 704 ABI 与插件路线，然后
+  在 M4 授权下做受控 attach/register。
+
+
 ## 2026-12-30 18:35 更新 — IOSurface 计划已推进并提交
 
 - PR #1（`cursor/plan-iosurface-migration-f2da`，0625–0627）已合并：`b6568ca`；本分支提交

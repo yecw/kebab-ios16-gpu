@@ -38,11 +38,86 @@ extern "C" uint32_t native_legacy_surface_format(OSObject *);
 extern "C" uint64_t native_legacy_surface_allocation(OSObject *);
 extern "C" uint32_t native_legacy_surface_planes(OSObject *);
 extern "C" bool kebab_orig_display_backlight_bind(IOService *);
+extern "C" void native_adreno_accelerator_static_init(void) __asm__("__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp");
+extern "C" IOService *native_adreno_accelerator_allocate(void);
+extern "C" unsigned native_adreno_accelerator_instance_size(void);
 
 static volatile uint32_t g_load_kr[3] = { 0xdead, 0xdead, 0xdead };
 static volatile uint32_t g_surface_root_seen = 0, g_display_allocated = 0, g_display_started = 0;
 static volatile uint32_t g_registered = 0, g_clients = 0, g_swaps = 0, g_swap_rejects = 0, g_surface_rejects = 0;
 static volatile uint64_t g_last_client = 0, g_last_client_vptr = 0;
+
+/* TEMPORARY M1 probe: record the actual 20H392 prelinked class ABI before any
+ * A650 accelerator/IOGPU publication. No class is instantiated or published. */
+static void kebab_probe_20h392_gpu_classes(void)
+{
+    static const char *const names[] = {
+        "IOAcceleratorES", "IOGPU", "IOAccelerator", "IOGPUDeviceUserClient",
+        "IOSurfaceRoot", "IOMobileFramebuffer", "IOMobileFramebufferLegacy",
+        "AppleM2ScalerCSCDriver"
+    };
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+        const OSSymbol *symbol = OSSymbol::withCString(names[i]);
+        const OSMetaClass *meta = symbol ? OSMetaClass::getMetaClassWithName(symbol) : nullptr;
+        OSSafeReleaseNULL(symbol);
+        if (!meta) {
+            IOLog("KEBAB GOPDISP ABI: %s absent\n", names[i]);
+            continue;
+        }
+        const OSMetaClass *super = meta->getSuperClass();
+        IOLog("KEBAB GOPDISP ABI: %s meta=%p size=%u super=%p super_size=%u instances=%u\n",
+              names[i], meta, meta->getClassSize(), super,
+              super ? super->getClassSize() : 0, meta->getInstanceCount());
+    }
+}
+
+/* TEMPORARY M3 probe: construct one AGXAccelerator instance against the
+ * audited original 20H392 IOAcceleratorES base, but do not attach or publish
+ * it. Ref: AcceleratorABIProbe.cpp / GpuProbe.cpp mode 12. Refuse to run if
+ * the prelinked class address moved from the audited one. */
+static void kebab_probe_20h392_agx_accelerator(void)
+{
+    const OSMetaClass *parent = nullptr;
+    {
+        const OSSymbol *symbol = OSSymbol::withCString("IOAcceleratorES");
+        parent = symbol ? OSMetaClass::getMetaClassWithName(symbol) : nullptr;
+        OSSafeReleaseNULL(symbol);
+    }
+    IOLog("KEBAB AGXPROBE: parent=%p size=%u expected=136\n", parent,
+          parent ? parent->getClassSize() : 0);
+    if (!parent || parent->getClassSize() != 136) return;
+    if ((uint64_t)(uintptr_t)parent != 0xfffffe000adee448ULL) {
+        IOLog("KEBAB AGXPROBE: prelinked IOAcceleratorES address moved; refusing staged init\n");
+        return;
+    }
+    void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
+    if (!handle) {
+        IOLog("KEBAB AGXPROBE: preModLoad failed\n");
+        return;
+    }
+    native_adreno_accelerator_static_init();
+    kern_return_t post = OSMetaClass::postModLoad(handle);
+    IOLog("KEBAB AGXPROBE: postModLoad=0x%x instance_size=%u\n", post, native_adreno_accelerator_instance_size());
+    if (post != kOSReturnSuccess || native_adreno_accelerator_instance_size() != 136) return;
+    IOService *accelerator = native_adreno_accelerator_allocate();
+    if (!accelerator) {
+        IOLog("KEBAB AGXPROBE: allocate failed\n");
+        return;
+    }
+    uint64_t vptr = 0;
+    memcpy(&vptr, accelerator, sizeof(vptr));
+    bool init = accelerator->init();
+    const OSMetaClass *meta = accelerator->getMetaClass();
+    bool parentMatch = accelerator->metaCast("IOAcceleratorES") != nullptr;
+    bool superMatch = meta && meta->getSuperClass() == parent;
+    IOLog("KEBAB AGXPROBE: obj=%p vptr=0x%llx init=%u superMatch=%u parentMatch=%u instances=%u\n",
+          accelerator, vptr, init, superMatch, parentMatch,
+          meta ? meta->getInstanceCount() : 0);
+    if (init && !accelerator->getProvider() && !accelerator->inPlane(gIOServicePlane)) {
+        IOLog("KEBAB AGXPROBE: unpublished (no provider/plane); releasing object\n");
+    }
+    accelerator->release();
+}
 static volatile uint32_t g_content_frames = 0, g_blank_frames = 0, g_retirements = 0;
 
 // Kebab boot args are already at 606/608 bytes (Darwin 22 limit). The legacy
@@ -283,6 +358,8 @@ static void kebab_gop_start_thread(void *, wait_result_t)
                     bool bound = kebab_orig_display_backlight_bind(display);
                     IOLog("KEBAB GOPDISP: native backlight bind %s (publication waits for DCS qualification)\n",
                           bound ? "ok" : "failed");
+                    kebab_probe_20h392_gpu_classes();
+                    kebab_probe_20h392_agx_accelerator();
                 }
             }
         }

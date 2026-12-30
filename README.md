@@ -36,8 +36,10 @@ OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备�
   （仍等待 DCS qualification 才发布 BrightnessControl）。
 - 稳定性：长跑 >240s 无 panic，watchdog beats/polls 正常；未触发任何新的
   PAS13/`PIPAGPU`。
-- 测试候选镜像：`maintenance/t12-a650-origdisp14clean/`（当前设备 `boot_b` 运行镜像，
-  未回滚）；证据见 `maintenance/t12-a650-origdisp14clean/{live.log,runtime-ui-proc.log,capture-test.log}`。
+- 测试候选镜像：`maintenance/t12-a650-origdisp14clean/`（显示/IOSurface 收口镜像）；
+  当前设备 `boot_b` 运行 `maintenance/t12-a650-origdisp16agx/`（增加 20H392 类 ABI 与
+  未发布 AGXAccelerator 构造探针，显示/UI 回归正常，未回滚）。证据见
+  `maintenance/t12-a650-origdisp16agx/live.log`。
 
 ### P0 根因摘要
 
@@ -52,7 +54,11 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
 
 - **A650 GPU/Metal 接入原版 IOGPUFamily**：`IOGPUFamily` 已预链接，但尚未发布
   `IOAcceleratorES`/`AGXAccelerator`，A650 GPU 尚未接入原版 display；当前不能宣称
-  Metal/CoreAnimation GPU 合成或桌面 GPU 加速完成。GPU 驱动独立仓库：
+  Metal/CoreAnimation GPU 合成或桌面 GPU 加速完成。已实测 20H392 `IOAcceleratorES`
+  ABI（136 字节、168 项 vtable，仅 `[0,1,7]` 覆写；`IOGPU` 为 704 字节），并在实机构造
+  未发布的 staged `AGXAccelerator` 对象成功；仍未 attach/register、未加载 Metal 插件、
+  未做 GPU 提交。见
+  [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。GPU 驱动独立仓库：
   [`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
 - **显示收尾**：处理 logical 1125×2436 与物理 1080×2400 差异；BrightnessControl 尚需
   DCS qualification 才能发布。
