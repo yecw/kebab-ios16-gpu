@@ -41,6 +41,12 @@
 | [GPU-DISPLAY-INPUT-REVIEW-0424.md](GPU-DISPLAY-INPUT-REVIEW-0424.md) | 0424 版本的指南复核，需结合最新状态阅读 |
 | [DIRECTION-GPU-DISPLAY-INPUT.md](DIRECTION-GPU-DISPLAY-INPUT.md) | 更早设计输入，不作为当前验收 |
 
+## 相机计划（尚未实施）
+
+| 文档 | 用途 |
+| --- | --- |
+| [CAMERA-PLAN.md](CAMERA-PLAN.md) | 相机 bring-up 计划。仅文档，相机尚未实现，也未经实机验收 |
+
 ## 蓝牙资料（无线功能延期）
 
 | 文档 | 用途 |
