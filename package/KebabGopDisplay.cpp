@@ -126,12 +126,8 @@ OSObject *native_legacy_ioav_color(uint32_t, uint32_t, uint32_t, uint32_t, uint3
 // GPU/DPU weak hooks: display-only candidate uses CPU GOP copy (no GPU handoff).
 void native_adreno_arm_display_watch(uint32_t, uint32_t, uint32_t, bool) {}
 void native_adreno_disarm_display_watch(void) {}
-bool native_adreno_fences(uint32_t *, uint32_t *) { return false; }
-bool native_adreno_fences_detail(uint32_t *, uint32_t *, uint32_t *) { return false; }
 void native_adreno_register_display_wake(void (*)(void *), void *) {}
 bool native_adreno_surface_fence(uint64_t, uint64_t, uint64_t, void *) { return false; }
-bool native_gpu_trace_enabled(void) { return false; }
-void native_gpu_trace_record(uint32_t, uint64_t, uint64_t, uint64_t, uint64_t) {}
 uint32_t native_ufs_dpu_map(unsigned, const uint64_t *, unsigned) { return 0; }
 volatile uint32_t native_ufs_dpu_state = 0;
 }
