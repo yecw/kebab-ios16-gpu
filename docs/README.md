@@ -12,6 +12,7 @@
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 实际开发/构建/验证与发布约定 |
 | [REPOSITORY-LAYOUT.md](REPOSITORY-LAYOUT.md) | 文件整理、现存入口与上游格式 2 差距 |
 | [PLATFORM-BASELINE-20261029.md](PLATFORM-BASELINE-20261029.md) | 补充公开的硬件 nonce/APFS/SMP/内存历史证据 |
+| [WIFI-PLAN.md](WIFI-PLAN.md) | kebab Wi-Fi 实施计划；功能仍未资格化 |
 
 ## 密钥、存储与原版启动任务
 

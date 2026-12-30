@@ -1,3 +1,7 @@
+## 2026-12-30 · Wi-Fi 计划已写入，功能仍未资格化
+
+[WIFI-PLAN.md](WIFI-PLAN.md) 根据当前 `orig-display-migration` 代码写了 kebab Wi-Fi 实施计划。Wi-Fi 仍未实现、未验收。Setup 到达选网页、离线跳过网络、`wifid` 存活或 `ioreg` 条目都不算 Wi-Fi 可用。下列历史原文保持不变。
+
 ## 2026-12-27 · 16 KiB 启动验证
 
 [P3.1](16K-P31-20261227.md) 使用官方 DarwinBoot 的 32 MiB 对齐和 nuwa 的
