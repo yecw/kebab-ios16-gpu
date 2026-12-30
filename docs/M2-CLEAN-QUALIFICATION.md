@@ -1,4 +1,4 @@
-# M2 原版显示栈收口与干净候选（2026-12-30 20:4x）
+# M2 原版显示栈收口与干净候选（2026-12-30 21:2x）
 
 对象：kebab / SM8250 / 16 KiB XNU 8796.141.3 / iOS 16.7.16 20H392，分支
 `orig-display-migration`。本文记录 M2 显示依赖的清理、干净候选实机证据与可选项
@@ -7,12 +7,17 @@ selftest 的已知问题；不是 M4 Metal 资格。
 ## 1. 清理与候选
 
 - 临时 `0699-temp-paniclog-usb.patch` 已从 `patches/xnu/series` 移除并删除；series 现
-  490 项（含 `0625`–`0632`）。`scripts/apply-orig-iosurface-patches.sh` 同步到 0632。
+  491 项（含 `0625`–`0633`）。`scripts/apply-orig-iosurface-patches.sh` 同步到 0633。
 - `0632-kebab-orig-iosurface-selftest-open-close-only.patch`：修复 0627 自测对原版
   `IOSurfaceRootUserClient` 调用 legacy `externalMethod(13)` 的问题。20H392 的
   `IOSurfaceRootUserClient` 是 `IOUserClient2022`，legacy `externalMethod` 会 panic
   （参考 `refs/UniXNU-sheng/drivers/QcomIris/kernel/VtHost.cpp:229-232`）；0632 改为只做
   `IOCoreSurfaceRoot` 名字匹配、`newUserClient` 打开与 `clientClose` 关闭。
+- `0633-kebab-orig-display-capture-gop-source2.patch` + `package/KebabGopDisplay.cpp`
+  hook：USB capture **source 2** 改为读取原版 `NativeLegacyDisplay` 的 `bootMapping`
+  （`native_legacy_gop_mapping_observed` 已收到该映射；`snapshotLocked`/J716f
+  `screen.snapshot` 同源），返回带 `nonblack`/`bbox` 遥测的 GOP 稳定 BGRA 快照；
+  **source 3 原版 IOSurface 整数 ID 抓帧仍返回 95**。
 - `package/KebabGopDisplay.cpp`：ABI/AGX 探针改由启动参数 `kebab-m3-probe` 控制
   （默认关）；状态/帧/表面/客户端 vptr 详细日志由 `kebab-gop-dbg` 控制（默认关）；默认
   仅保留生命周期和有界 first-swap/retire/client 日志。
@@ -23,6 +28,11 @@ selftest 的已知问题；不是 M4 Metal 资格。
   - adapted kernel `06c58f35679a59c26515e684c73de7f408a32759defd8a5059617a4297ce4105`
   - boot args 606B（未改原有三卷/加密 Data/owner/keys 参数，无 `kebab_driver_test`）
   - 构建日志 `build-origdisp-m2clean.log`、`build-origdisp-m2selftest2.log`
+- GOP 抓帧候选：`maintenance/t12-a650-origdisp19gopcap3/boot-t12-a650-origdisp19gopcap3.img`
+  - boot img sha256 `89661d1fd756e1bbb3e033f1b7fc78fdb346c7f77934467174a548b4fd038787`
+  - raw kernel `cf8964f6f161e296fc6c1be7c739cdb6b1b92eea021b98879812e80fc142435c`
+  - adapted kernel `2d319904b96c52900fe37b52dc60f5fa0e080628496c3b2e8a2c5b8bbc15c216`
+  - boot args 606B；含 0632 + 0633，无 0699；构建日志 `build-origdisp-gopcap3.log`
 
 ## 2. 干净候选实机结果（`origdisp17m2final/live.log`）
 
@@ -41,6 +51,27 @@ selftest 的已知问题；不是 M4 Metal 资格。
   `origdisp14clean` 记录；本次干净候选保留相同代码路径与呈现方式。
 - 安全/卷：日志中 AKS/AES/owner/keys 路径正常，三卷 userdata 可挂载；未改 MACF/ACL/
   Sandbox/owner/watchdog，未触发 PAS13/`PIPAGPU`。
+
+### 2.1 GOP 抓帧与最终空屏观察（`origdisp19gopcap3`）
+
+`origdisp19gopcap3` 上通过 `@F1` 反复打开 source 2，并解析内核
+`KEBAB CAPTURE GOP` 行与 meta（日志 `boot-capture-poll*.log`、`capture-gop-test.bin`）：
+
+- source 2 meta：`1080x2400, stride=4320, format=0x42475241 (BGRA),
+  total=10368000, stable=1`；source 3 仍返回 `kind=5 error=95`。
+- 启动期间 GOP 实测状态变化：
+  - 启动内容 `nonblack=32556 bbox=0,2-991,2375`；
+  - logo 形态 `nonblack=28287/28303 bbox=447,1028-633,1260`；
+  - 空屏帧（NLD blank 路径填 `0xff000000`，crc `0x61d6ba15`，`nonblack=0`）；
+  - **全屏 UI** `nonblack=2591997 bbox=0,0-1079,2399`，crc `0xb6fe5b44`；
+  - 全屏 UI 之后约 3.4s，GOP 再次变为 blank（`0xff000000`，`nonblack=0`），
+    此后不再变化；最终空闲态 GOP 为空屏，`UI?` 仍为 SpringBoard `state=2
+    checkin-completed=1`、`backboardd`/`aggregated` 存活。
+- `BBOARD?`：`BACKLIGHT DISPLAY: ... ready=0 ...`、`CA PAGE present=0`；
+  `DSIPROBE` 返回 `result error=95 count=0 ... software-delta=0`（无硬件写入）。
+- 结论：**全屏 UI 确实进入了实际 GOP/扫描输出内存**（此前只有 source surface 帧扫描，
+  现在有 scanout 内存证据）；但随后 CA 提交 blank 帧使 GOP 清空，最终无人交互时屏幕为
+  空屏/可能休眠。是正常自动锁屏还是 backlight 未发布导致，需要后续人工唤醒/背光资格确认。
 
 ## 3. 可选 selftest 结果与已知问题
 
@@ -98,8 +129,8 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
 | 内置 surface/framebuffer 退出活跃路径 | `KebabSurface.cpp`/`KebabSoftwareScaler.cpp` 不再编译；`KebabFramebuffer.cpp` 仅保留硬件辅助，内置呈现禁用；`KebabSurfaceRoot` 不发布 | 通过（旧 framebuffer 源码仍在树中作硬件辅助） |
 | 保留触控/显示/内存/安全语义 | AKS/AES/owner/keys/watchdog/三卷 userdata 路径未改；touch 参数与驱动保留；未触发新认证 | 通过（未见回归） |
 | 完整预链接与实机候选 | clean prelink 通过；`origdisp17m2final` 启动、显示、SpringBoard state=2、>240s 无 panic | 通过 |
-| 后段帧与 UI | `origdisp14clean`/`origdisp16agx` 帧 #14–#16 全屏 UI 2.56M/2.59M 非黑像素、bbox 0,0–1079,2399；`origdisp17m2final` 同路径显示/SpringBoard checkin | 通过（自动像素证据 + checkin；未人工目视） |
-| capture source 2/3 | 返回 95，不再把内置 ID 当 compositor 帧 | 通过 |
+| 后段帧与 UI | `origdisp14clean`/`origdisp16agx` source 扫描帧 #14–#16 全屏 UI 2.56M/2.59M 非黑像素；`origdisp19gopcap3` GOP source 2 抓帧实测全屏 UI `2591997` 非黑像素 bbox 0,0–1079,2399；SpringBoard state=2 | 通过（自动像素证据 + checkin；未人工目视；随后 CA blank 帧使最终空闲态为空屏，见 §2.1） |
+| capture source 2/3 | source 3 仍返回 95；source 2 改接原版 `bootMapping` 后可用，能抓 GOP 全屏 UI 与 blank 状态（0633） | 通过（source 2 GOP 抓帧；source 3 原版 IOSurface ID 仍待实现） |
 
 **M2 显示依赖判定：达到干净候选门槛**（仍非 M4/Metal 完成；selftest 可选项目前不可用）。
 
@@ -109,13 +140,19 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
    `metal-16k-20261230/github-20H392/artifacts/NativeAdrenoMetal.bundle`（iOS16 arm64,
    minos 16.0, binary sha256 `261c1374…`, target A650v2 `0x06050002`），但 P33 当前：
    - 没有 `NativeAdrenoMetal.bundle` 的 rootfs/addon 安装物与 `gpu-addon`/信任链；
-   - P33 `Adreno650` 用户态 ABI 与 NativeMetal v2 所需 ABI v2 不一致（此前 M3 已记录）；
+   - P33 `Adreno650` ABI version 2 与插件一致，但缺少 NativeMetal v2 可选 manifest/status
+     扩展（方法 19–21）；预期插件回退到方法 5 `Submit`，未实机验证；
    - 因此未发布 accelerator、未把插件装入桌面，M4 仍需受控授权。驱动/插件兼容性
      细目见 [`METAL-PLUGIN-COMPAT-20H392.md`](METAL-PLUGIN-COMPAT-20H392.md)。
 2. 原版 `IOGPU` 704 字节 ABI 与 provider/生命周期；当前只记录了类形状（见
    `docs/ACCELERATOR-ABI-20H392.md` 第 7 节），不能套用旧 736 参考。
-3. A650 对原版 IOSurface 的 GPU BO 导入与显示 fence；原版 IOSurface 像素抓帧。
-4. selftest 独立维护 profile 设计（tool=12 白名单不允许 driver_test）、logical
-   1125×2436 与 BrightnessControl 发布（DCS qualification）、人工 UI 目视确认。
+3. A650 对原版 IOSurface 的 GPU BO 导入与显示 fence；原版 IOSurface 整数 ID 抓帧
+   （source 3，仍返回 95）。
+4. 最终空屏/背光：`DSIPROBE` 当前因 `kebab_native_dsi_probe` 依赖 built-in
+   `KebabFramebuffer` 的 `kebab_fb_vblank_snapshot()`（`before[0]==1`）而返回
+   `error=95 count=0`，BrightnessControl 仍不能发布；需把 DCS 资格路径适配到
+   `NativeLegacyDisplay` 的 vblank/backlight 服务，再验证最终屏幕可见性与亮度。
+5. selftest 独立维护 profile 设计（tool=12 白名单不允许 driver_test）、logical
+   1125×2436、人工 UI 目视确认。
 
 不引入 MiniIOSurface，不放宽 Sandbox/MACF/ACL，不伪造完成记录，不重放 PAS13/`PIPAGPU`。

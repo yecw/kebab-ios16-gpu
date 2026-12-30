@@ -514,3 +514,7 @@ device:patches/xnu-8796-kebab/0631-kebab-orig-display-stop-compiling-builtin-sur
 # Original IOSurface selftest fix: IOSurfaceRootUserClient is IOUserClient2022;
 # legacy externalMethod(13) panics, so test only the real name/open/close path.
 device:patches/xnu-8796-kebab/0632-kebab-orig-iosurface-selftest-open-close-only.patch
+
+# Original display capture: source 2 maps the firmware GOP read-only and returns a
+# stable BGRA panel snapshot (source 3 original IOSurface ID capture stays rejected).
+device:patches/xnu-8796-kebab/0633-kebab-orig-display-capture-gop-source2.patch

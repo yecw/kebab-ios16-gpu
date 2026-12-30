@@ -16,8 +16,8 @@ paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**"
 inputs = ["SM8250 f8d463f83d0e", "iPhone10,3 d22ap 20H392", "XNU 1b191cb58250"]
 configuration = ["schema_version = 2，kebab_defconfig，device:patches/xnu/series"]
 procedure = ["用配套的 20H392 profile 依次运行 defconfig、status、tree 和 release --check --no-deps。"]
-findings = ["8796 的 481 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。0625 至 0632 接在 0624 之后，收口原版 IOSurface 路径；临时 0699 已移除；已原生构建并完成 origdisp14clean/origdisp16agx 实机验证，仍非完整 M2/M4。"]
-completion = ["核对 490 项顺序、内容摘要、版本、构建树和组件依赖。"]
+findings = ["8796 的 481 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。0625 至 0633 接在 0624 之后，收口原版 IOSurface 路径并增加 GOP source 2 只读抓帧；临时 0699 已移除；已原生构建并完成 origdisp14clean/origdisp16agx/origdisp17m2final 实机验证，仍非完整 M2/M4。"]
+completion = ["核对 491 项顺序、内容摘要、版本、构建树和组件依赖。"]
 limits = ["主线没有随附该 OS profile，配套文件位于 UniXNU-main 的 profiles/os 下。"]
 next_action = ["发布时同时标明设备仓和含 20H392 profile 的主仓版本。"]
 [[area.evidence]]
@@ -27,7 +27,7 @@ result = "选用 SM8250、20H392 和独立的 8796 补丁系列。"
 [[area.evidence]]
 kind = "source"
 reference = "patches/xnu/series"
-result = "有序清单现为 490 项（移除临时 0699 后），含 0625 至 0632 的原版 IOSurface 收口、背光绑定、停编译内置表面/scaler 与 selftest 修复补丁。"
+result = "有序清单现为 491 项（移除临时 0699 后），含 0625 至 0633 的原版 IOSurface 收口、背光绑定、停编译内置表面/scaler、selftest 修复与 GOP source 2 抓帧补丁。"
 
 [[area]]
 id = "firmware"
@@ -115,7 +115,7 @@ configuration = ["保留 0377 CPU framebuffer 策略，XNU_NATIVE_LEGACY_DISPLAY
 procedure = ["核对 framebuffer、帧提交与实际面板画面。"]
 findings = ["GOP 与缩放脚本使用同一个 ADT 编解码器。主机测试拒绝 6 个非法显示描述和 9 个非法缩放或树结构。启动显示 5 组、CPU 缩放核心 31 例、客户端 15 例和面板呈现 21 例通过。CPU 合成与 GPU 加速的验收独立。", "0625 停止发布内置 KebabSurfaceRoot，0626 拒绝把内置 surface ID 当作 compositor 抓帧，0627 把自测改到原版 IOCoreSurfaceRoot 与 IOMobileFramebuffer；0628 把 native backlight child 绑到原版 display 服务，0629/0631 停编译内置 scaler/surface，0630 隔离旧 framebuffer 的内置 surface 调用。", "origdisp12ios/origdisp13bl/origdisp14clean 已原生构建并实机验证：无 KebabSurfaceRoot，真实原版 IOSurface 1080x2400 stride 4352 alloc 10444800，全屏 UI 帧（2.59M 非黑像素），21 swaps/retire，capture source 2/3 返回 95，>240s 无 panic。"]
 completion = ["面板持续更新，触摸反馈与熄屏唤醒可见。"]
-limits = ["没有人工视觉确认或刷新率测量；独立小表面 create/lookup/map 脚本未单独编写（当前证据来自真实 compositor 路径）；0632 修复了 selftest 的 IOUserClient2022 legacy externalMethod panic；后续“selftest panic”已定位为 APFS tool=12 策略白名单不允许 kebab_driver_test=1（非 selftest 崩溃）；tool=1 维护 profile 下 surface/display/CPX/UFS 子项 PASS，但正常 tool=12 启动默认关闭 selftest；A650 BO 导入原版 IOSurface、原版抓帧、logical 1125x2436、BrightnessControl 发布与 Metal 插件交付/信任/ABI 实测仍未完成。"]
+limits = ["没有人工视觉确认或刷新率测量；独立小表面 create/lookup/map 脚本未单独编写（当前证据来自真实 compositor 路径）；0632 修复了 selftest 的 IOUserClient2022 legacy externalMethod panic；后续“selftest panic”已定位为 APFS tool=12 策略白名单不允许 kebab_driver_test=1（非 selftest 崩溃）；tool=1 维护 profile 下 surface/display/CPX/UFS 子项 PASS，但正常 tool=12 启动默认关闭 selftest；A650 BO 导入原版 IOSurface、source 3 原版 IOSurface ID 抓帧、logical 1125x2436、BrightnessControl 发布（DSIPROBE 受 built-in vblank 门槛阻塞）与 Metal 插件交付/信任/ABI 实测仍未完成；source 2 GOP 抓帧已实现并实测到全屏 UI，随后 CA blank 帧使空闲 GOP 为空。"]
 next_action = ["M2 干净候选 origdisp17m2final 已复核；selftest 根因已定位为 APFS tool 策略冲突（保持策略不放宽）；下一步推进 Metal 插件交付/addon/trust 方案与 M4 授权、A650 BO 导入、IOGPU 704 provider；在 M4 授权前不发布 accelerator。"]
 [[area.evidence]]
 kind = "source"
@@ -272,3 +272,7 @@ result = "保留 USB 控制台。"
 kind = "source"
 reference = "docs/METAL-PLUGIN-COMPAT-20H392.md"
 result = "离线对照预构建 iOS16 NativeAdrenoMetal.bundle 与 P33 Adreno650：ABI version 2、open type 0x4147、tunnel/mailbox、方法 1-18、BO_IMPORT 与 Submit 回退路径一致；阻塞为 addon/trust 安装与 M4 授权。"
+[[area.evidence]]
+kind = "test"
+reference = "maintenance/t12-a650-origdisp19gopcap3/boot-capture-poll2.log"
+result = "0633 GOP capture source 2：1080x2400 stride 4320 BGRA stable；启动中实测全屏 UI nonblack=2591997 bbox=0,0-1079,2399 (crc 0xb6fe5b44)，随后 blank crc 0x61d6ba15 (nonblack=0)；source 3 仍 error=95；UI SpringBoard state=2，无 panic。"

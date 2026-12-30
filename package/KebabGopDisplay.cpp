@@ -152,10 +152,49 @@ __attribute__((noreturn)) void native_legacy_backend_guard(unsigned slot, void *
 {
     panic("KebabGopDisplay: unimplemented IOMobileFramebufferLegacy leaf slot %u obj=%p caller=%p", slot, obj, caller);
 }
-bool native_legacy_gop_mapping_observed(IOService *, IOMemoryMap *, uint32_t w, uint32_t h)
+static IOMemoryMap *g_gop_capture_map = nullptr;
+static uint32_t g_gop_capture_width = 0, g_gop_capture_height = 0, g_gop_capture_stride = 0;
+bool native_legacy_gop_mapping_observed(IOService *, IOMemoryMap *mapping, uint32_t w, uint32_t h)
 {
+    PE_Video video = {};
+    uint32_t stride = (!PE_current_console(&video) && video.v_rowBytes >= (uint64_t)w * 4) ?
+        (uint32_t)video.v_rowBytes : 0;
+    if (mapping && mapping->getVirtualAddress() && w && h && stride &&
+        (uint64_t)stride * h <= mapping->getLength()) {
+        mapping->retain();
+        if (g_gop_capture_map) g_gop_capture_map->release();
+        g_gop_capture_map = mapping;
+        g_gop_capture_width = w;
+        g_gop_capture_height = h;
+        g_gop_capture_stride = stride;
+    }
     IOLog("KEBAB GOPDISP: GOP mapped %ux%u\n", w, h);
     return true;
+}
+/* Read-only capture of the display's bootMapping (the same IOMemoryMap
+ * NativeLegacyDisplay writes CPU copy frames into and snapshotLocked uses for
+ * screenshots). Reference: NativeLegacyDisplay.cpp:787-796 bootMap exposure
+ * and J716fUsbDebugCdc.cpp:1528 screen.snapshot calling
+ * native_legacy_direct_snapshot() before reading the GOP. */
+extern "C" int native_legacy_gop_capture_info(uint32_t *w, uint32_t *h, uint32_t *stride, uint64_t *bytes)
+{
+    if (!g_gop_capture_map || !g_gop_capture_map->getVirtualAddress() ||
+        !g_gop_capture_width || !g_gop_capture_height || !g_gop_capture_stride) return 0;
+    uint64_t total = (uint64_t)g_gop_capture_stride * g_gop_capture_height;
+    if (!total || total > g_gop_capture_map->getLength()) return 0;
+    if (w) *w = g_gop_capture_width;
+    if (h) *h = g_gop_capture_height;
+    if (stride) *stride = g_gop_capture_stride;
+    if (bytes) *bytes = total;
+    return 1;
+}
+extern "C" int native_legacy_gop_capture_copy(void *dst, uint32_t bytes)
+{
+    if (!dst || !g_gop_capture_map || !g_gop_capture_map->getVirtualAddress()) return 0;
+    uint64_t total = (uint64_t)g_gop_capture_stride * g_gop_capture_height;
+    if (!total || bytes != total || total > g_gop_capture_map->getLength()) return 0;
+    memcpy(dst, (const void *)(uintptr_t)g_gop_capture_map->getVirtualAddress(), bytes);
+    return 1;
 }
 void native_legacy_registration_observed(IOService *disp)
 {

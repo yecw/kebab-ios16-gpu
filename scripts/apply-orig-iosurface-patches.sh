@@ -26,6 +26,7 @@ patches=(
 	"$repo/patches/xnu-8796-kebab/0630-kebab-orig-display-isolate-builtin-surface-calls.patch"
 	"$repo/patches/xnu-8796-kebab/0631-kebab-orig-display-stop-compiling-builtin-surface.patch"
 	"$repo/patches/xnu-8796-kebab/0632-kebab-orig-iosurface-selftest-open-close-only.patch"
+	"$repo/patches/xnu-8796-kebab/0633-kebab-orig-display-capture-gop-source2.patch"
 )
 
 for patch in "${patches[@]}"; do

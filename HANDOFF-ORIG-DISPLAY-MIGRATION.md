@@ -1,5 +1,19 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+## 2026-12-30 21:20 更新 — GOP 抓帧、空屏与背光资格发现
+
+- 新增 `0633` + `KebabGopDisplay.cpp`：capture source 2 读取 NLD `bootMapping`；候选
+  `origdisp19gopcap3`（raw `cf8964f6…`, adapted `2d319904…`, boot `89661d1f…`）实机
+  抓到全屏 UI `nonblack=2591997 bbox=0,0-1079,2399 crc=0xb6fe5b44`；随后约 3.4s 被 CA
+  blank 帧清为 `0xff000000`，最终空闲 GOP 为空；UI state=2，无 panic。source 3 仍 95。
+- `DSIPROBE` 在当前原版显示栈返回 `error=95 count=0`（无硬件写入）：`kebab_native_dsi_probe`
+  依赖 built-in `KebabFramebuffer` 的 `kebab_fb_vblank_snapshot()`（`before[0]==1`），
+  NLD 未启动 built-in，故 DCS qualification/BrightnessControl 发布仍阻塞；需把 DCS 资格
+  接到 NLD 软件 vsync 统计（参考 NLD `native_legacy_vsync_observed(1)`/KebabVblankClock）。
+- 设备运行 `origdisp19gopcap3`，SpringBoard state=2；未发布 accelerator/插件；禁止
+  PAS13/PIPAGPU。M4 仍需插件 addon/trust 交付与授权。
+
+
 ## 2026-12-30 20:55 更新 — selftest 根因与 Metal 插件兼容审计
 
 - “selftest 后续 panic”根因：`origdisp17m2st` 用临时 0699 得到 paniclog
