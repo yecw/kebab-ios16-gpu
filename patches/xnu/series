@@ -477,6 +477,10 @@ device:patches/xnu-8796-kebab/0620-kebab-pipa-gpu-irq.patch
 # duplicate-class panic (built-in service keeps the IOCoreSurfaceRoot name).
 device:patches/xnu-8796-kebab/0621-kebab-orig-display-rename-builtin-surface-classes.patch
 device:patches/xnu-8796-kebab/0622-kebab-orig-display-release-builtin-surface-service-name.patch
+# Original display-stack migration: rename the inactive built-in framebuffer classes so
+# original IOMobileGraphicsFamily can be prelinked, and start the original Legacy/GOP
+# display bridge instead of the built-in KebabFramebuffer.
+device:patches/xnu-8796-kebab/0623-kebab-orig-display-rename-builtin-fb-and-start-gop.patch
 
 # Xcode 16 host compatibility, after all board patches.
 device:scripts/xnu-16k-compat/0001-iig-kernel-content.patch

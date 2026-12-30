@@ -27,7 +27,7 @@ config_fragments = ["arch:configs/common.config", "soc:configs/sm8250.config"]
 # stack the 10063 arch or SoC series on top of this list.
 patch_series = ["device:patches/xnu/series"]
 # XNU 8796 builds KebabCPU, KebabPlatformExpert and pthread in-tree.
-archives = ["build-gpu-pipa-16k.py"]
+archives = ["build-gpu-pipa-16k.py", "build-gop-legacy-display-16k.py"]
 
 # Use the 20H392 emitter with relocation profiles. Its output still needs
 # the reference watchdog mapping before the storage ABI audit.
@@ -53,6 +53,9 @@ roots = [
   # until the framebuffer path moves to the original family.
   "com.apple.iokit.IOSurface",
   "com.apple.iokit.IOGPUFamily",
+  # Original display stack: IOMobileGraphicsFamily supplies the unchanged
+  # IOMobileFramebufferLegacy lifecycle bound by GopFramebuffer's NativeLegacyDisplay.
+  "com.apple.iokit.IOMobileGraphicsFamily",
 ]
 extra_args = ["--relocation-profile", "scripts/data/fairplay-relocation-profile-20H392.json"]
 

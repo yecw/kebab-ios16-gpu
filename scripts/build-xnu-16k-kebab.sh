@@ -221,6 +221,13 @@ if [ "$BOOTSTRAP" = 0 ]; then
     ARCHIVES="$ARCHIVES -Wl,-force_load,$GPU_ARCHIVE"
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $GPU_ARCHIVE"
   fi
+  # Original display stack: GopFramebuffer NativeLegacyDisplay bound to the
+  # prelinked 20H392 IOMobileFramebufferLegacy (build-gop-legacy-display-16k.py).
+  GOP_ARCHIVE=$ROOT/build/gop-legacy-display/libKebabLegacyDisplay.a
+  if [ "${XNU_KEBAB_GOP_DISPLAY:-1}" != 0 ] && [ -f "$GOP_ARCHIVE" ]; then
+    ARCHIVES="$ARCHIVES -Wl,-force_load,$GOP_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $GOP_ARCHIVE"
+  fi
   # Board-selected extra link inputs.
   ARCHIVES="$ARCHIVES ${XNU_EXTRA_LD_ARCHIVES:-}"
   EXTRA_MAKE_ARGS+=("LD_KERNEL_ARCHIVES=$KERNEL_EXTRA_ARCHIVES$ARCHIVES")

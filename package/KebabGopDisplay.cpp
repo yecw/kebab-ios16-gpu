@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Kebab 16K (XNU 8796 / iOS 16.7.16 20H392) board bridge for the original
+// display stack: original IOMobileGraphicsFamily + IOSurface + IOGPUFamily,
+// with UniXNU GopFramebuffer's NativeLegacyDisplay using the firmware GOP.
+// Reference: perseus-ios16-port/package/PerseusGopDisplay.cpp (20H392 GOP
+// bridge) and UniXNU/UniXNU drivers/GopFramebuffer; kebab ADT already carries
+// /arm-io/kebab-display (device_type=display-subsystem).
+#include <IOKit/IOLib.h>
+#include <IOKit/IOService.h>
+#include <IOKit/IODeviceMemory.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOUserClient.h>
+#include <IOKit/IORegistryEntry.h>
+#include <IOKit/IODeviceTreeSupport.h>
+#include <libkern/c++/OSArray.h>
+#include <libkern/c++/OSData.h>
+#include <libkern/c++/OSDictionary.h>
+#include <libkern/c++/OSMetaClass.h>
+#include <libkern/c++/OSNumber.h>
+#include <libkern/c++/OSString.h>
+#include <libkern/c++/OSSymbol.h>
+#include <pexpert/pexpert.h>
+#include <mach/kmod.h>
+#include <kern/thread.h>
+#include <kern/task.h>
+#include <sys/proc.h>
+
+extern "C" kmod_info_t g_kernel_kmod_info;
+extern "C" void native_legacy_display_static_init(void) __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
+extern "C" IOService *native_legacy_display_allocate(void);
+extern "C" boolean_t PE_parse_boot_argn(const char *, void *, int);
+
+// Kebab boot args are already at 606/608 bytes (Darwin 22 limit). The legacy
+// display flags below are fixed for this migration candidate and are supplied
+// only when the corresponding boot arg is absent.
+extern "C" boolean_t kebab_parse_boot_argn(const char *key, void *ptr, int maxlen)
+{
+    if (PE_parse_boot_argn(key, ptr, maxlen)) return TRUE;
+    if (!key || !ptr || maxlen < (int)sizeof(uint32_t)) return FALSE;
+    static const struct { const char *name; uint32_t value; } defaults[] = {
+        { "offline-legacy-register", 1 }, { "offline-legacy-pm", 1 },
+        { "offline-legacy-phase", 4 }, { "offline-legacy-validate", 1 },
+        { "offline-legacy-transfer", 1 }, { "offline-legacy-cpu-present", 1 },
+        { "offline-legacy-gop", 1 }, { "vsync", 60 }, { "vsync-fixed", 1 },
+        { "early-retire", 1 },
+    };
+    for (unsigned i = 0; i < sizeof(defaults) / sizeof(defaults[0]); ++i) {
+        if (!strcmp(key, defaults[i].name)) {
+            uint32_t value = defaults[i].value;
+            memcpy(ptr, &value, sizeof(value));
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// GopFramebuffer board observation hooks. Logs are bounded; CPU presentation
+// is used (no GPU handoff / DPU scanout yet).
+__attribute__((noreturn)) void native_legacy_backend_guard(unsigned slot, void *obj, void *caller)
+{
+    panic("KebabGopDisplay: unimplemented IOMobileFramebufferLegacy leaf slot %u obj=%p caller=%p", slot, obj, caller);
+}
+bool native_legacy_gop_mapping_observed(IOService *, IOMemoryMap *, uint32_t w, uint32_t h)
+{
+    IOLog("KEBAB GOPDISP: GOP mapped %ux%u\n", w, h);
+    return true;
+}
+void native_legacy_registration_observed(IOService *disp)
+{
+    IOLog("KEBAB GOPDISP: IOMobileFramebufferLegacy registered (%p)\n", disp);
+}
+void native_legacy_swap_stage(unsigned) {}
+void native_legacy_client_enter(task_t, uint32_t) {}
+void native_legacy_client_observed(IOReturn rc, IOUserClient *c)
+{
+    static int logged = 0;
+    if (logged < 8) {
+        logged++;
+        char name[32] = {0};
+        proc_selfname(name, sizeof(name));
+        IOLog("KEBAB GOPDISP: client open %s rc=0x%x client=%p\n", name, rc, c);
+    }
+}
+void native_legacy_pm_observed(unsigned, IOReturn, unsigned long) {}
+void native_legacy_frame_observed(unsigned, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t) {}
+void native_legacy_frame_colors_observed(const uint32_t *, const uint64_t *, uint64_t) {}
+void native_legacy_swap_validation_observed(bool accepted, unsigned reason, const void *, const void *)
+{
+    static unsigned n = 0;
+    n++;
+    if (!accepted && (n == 1 || (n % 100) == 0)) {
+        IOLog("KEBAB GOPDISP: swap rejected reason=%u count=%u\n", reason, n);
+    }
+}
+void native_legacy_surface_rejected(uint64_t w, uint64_t h, uint32_t fmt, uint32_t planes, uint64_t stride, uint64_t alloc, uint64_t len)
+{
+    static unsigned n = 0;
+    n++;
+    if (n == 1 || (n % 100) == 0) {
+        IOLog("KEBAB GOPDISP: surface rejected %llux%llu fmt=0x%x pl=%u str=%llu alloc=%llu len=%llu\n",
+              w, h, fmt, planes, stride, alloc, len);
+    }
+}
+bool native_legacy_prepare_scanout(void) { return true; }
+void native_legacy_transfer_observed(IOReturn rc, const void *, uint64_t bytes)
+{
+    static unsigned n = 0;
+    n++;
+    if (n <= 3) IOLog("KEBAB GOPDISP: swap #%u rc=0x%x bytes=%llu\n", n, rc, bytes);
+}
+void native_legacy_copy_timing_observed(uint64_t, uint64_t) {}
+void native_legacy_retirement_observed(IOService *) {}
+bool native_legacy_gpu_offer(void *, IOMemoryDescriptor *, uint64_t, uint32_t, uint32_t, uint32_t) { return false; }
+void native_legacy_gpu_fallback_observed(int) {}
+void native_legacy_vsync_observed(unsigned, unsigned) {}
+
+// Optional macOS/IOAV hooks unused on iOS 16.
+void native_legacy_swap_info_dispatch(void *, void *) {}
+IOReturn native_legacy_relbufinfo_notify_dispatch(void *, uint32_t, uint64_t, uint64_t) { return kIOReturnUnsupported; }
+OSObject *native_legacy_ioav_timing(const void *, uint32_t, uint32_t) { return nullptr; }
+void native_legacy_ioav_timing_colors(OSObject *, OSArray *) {}
+void native_legacy_hotplug_notify(void *, uint64_t) {}
+OSObject *native_legacy_ioav_color(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) { return nullptr; }
+
+// GPU/DPU weak hooks: display-only candidate uses CPU GOP copy (no GPU handoff).
+void native_adreno_arm_display_watch(uint32_t, uint32_t, uint32_t, bool) {}
+void native_adreno_disarm_display_watch(void) {}
+bool native_adreno_fences(uint32_t *, uint32_t *) { return false; }
+bool native_adreno_fences_detail(uint32_t *, uint32_t *, uint32_t *) { return false; }
+void native_adreno_register_display_wake(void (*)(void *), void *) {}
+bool native_adreno_surface_fence(uint64_t, uint64_t, uint64_t, void *) { return false; }
+bool native_gpu_trace_enabled(void) { return false; }
+void native_gpu_trace_record(uint32_t, uint64_t, uint64_t, uint64_t, uint64_t) {}
+uint32_t native_ufs_dpu_map(unsigned, const uint64_t *, unsigned) { return 0; }
+volatile uint32_t native_ufs_dpu_state = 0;
+
+static void kebab_gop_start_thread(void *, wait_result_t)
+{
+    IOLog("KEBAB GOPDISP: start thread\n");
+    OSDictionary *matching = OSDictionary::withCapacity(1);
+    OSString *name = OSString::withCString("IOCoreSurfaceRoot");
+    if (matching && name) matching->setObject(gIONameMatchKey, name);
+    OSSafeReleaseNULL(name);
+    IOService *surfaceRoot = matching ? IOService::waitForMatchingService(matching, 10000000000ULL) : nullptr;
+    IOLog("KEBAB GOPDISP: IOCoreSurfaceRoot=%p\n", surfaceRoot);
+    OSSafeReleaseNULL(surfaceRoot);
+    OSSafeReleaseNULL(matching);
+
+    void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
+    if (!handle) {
+        IOLog("KEBAB GOPDISP: preModLoad failed\n");
+    } else {
+        native_legacy_display_static_init();
+        kern_return_t mkr = OSMetaClass::postModLoad(handle);
+        IOLog("KEBAB GOPDISP: postModLoad=0x%x\n", mkr);
+    }
+
+    PE_Video video = {};
+    for (int i = 0; i < 500; ++i) {
+        if (!PE_current_console(&video) && video.v_baseAddr && video.v_width && video.v_height &&
+            video.v_depth == 32 && !video.v_rotate) break;
+        IOSleep(10);
+    }
+    const uint64_t base = video.v_baseAddr & ~0xFULL;
+    if (!base || !video.v_width || !video.v_height || video.v_rowBytes < (uint64_t)video.v_width * 4) {
+        IOLog("KEBAB GOPDISP: no boot GOP video (base=0x%llx %ux%u stride=%u)\n",
+              video.v_baseAddr, video.v_width, video.v_height, video.v_rowBytes);
+        thread_terminate(current_thread());
+        return;
+    }
+    IOLog("KEBAB GOPDISP: GOP base=0x%llx %ux%u stride=%u\n", base, video.v_width, video.v_height, video.v_rowBytes);
+
+    IOService *parent = IOService::getResourceService();
+    IOService *nub = new IOService;
+    IODeviceMemory *mem = IODeviceMemory::withRange(base, (uint64_t)video.v_rowBytes * video.v_height);
+    OSArray *ranges = OSArray::withCapacity(1);
+    bool started = false;
+    if (nub && mem && ranges && parent && nub->init()) {
+        ranges->setObject(mem);
+        nub->setDeviceMemory(ranges);
+        nub->setName("NativeGOPFramebuffer");
+        uint32_t dpi = 458;
+        if (OSData *pitch = OSData::withBytes(&dpi, sizeof(dpi))) {
+            nub->setProperty("dot-pitch", pitch);
+            pitch->release();
+        }
+        if (nub->attach(parent) && nub->start(parent)) {
+            if (IORegistryEntry *node = IORegistryEntry::fromPath("/arm-io/kebab-display", gIODTPlane)) {
+                nub->attachToParent(node, gIODTPlane);
+                node->release();
+            }
+            IOService *display = native_legacy_display_allocate();
+            IOLog("KEBAB GOPDISP: NativeLegacyDisplay alloc=%p\n", display);
+            if (display && display->init()) {
+                SInt32 score = 0;
+                started = display->attach(nub) && display->probe(nub, &score) && display->start(nub);
+                IOLog("KEBAB GOPDISP: NativeLegacyDisplay start %s (%ux%u @ 0x%llx)\n",
+                      started ? "ok" : "failed", video.v_width, video.v_height, base);
+            }
+        }
+    }
+    OSSafeReleaseNULL(ranges);
+    OSSafeReleaseNULL(mem);
+    thread_terminate(current_thread());
+}
+
+extern "C" void start_kebab_gop_display(void)
+{
+    thread_t th = nullptr;
+    if (kernel_thread_start(kebab_gop_start_thread, nullptr, &th) == KERN_SUCCESS) {
+        thread_deallocate(th);
+    }
+}
