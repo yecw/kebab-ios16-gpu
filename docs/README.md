@@ -2,13 +2,16 @@
 
 当前能力以[首页](../README.md)和[STATUS](STATUS.md)为准。阶段文档保留当时状态，必须结合日期、版本和原始收据阅读；不要把较早的“下一步”覆盖到后续验收。
 
-最新主线：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
+最新主线以 [STATUS.md](STATUS.md) 顶部为准。推进计划见
+[ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md)。
+历史输入阶段：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
 
 ## 当前入口
 
 | 文档 | 用途 |
 | --- | --- |
 | [STATUS.md](STATUS.md) | 最新实机基线、候选边界与当前阻塞 |
+| [ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md) | 基于 `ff7bdb4` 的推进计划；取代 PR #12。计划不是 Metal 或显示完成证明 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 实际开发/构建/验证与发布约定 |
 | [REPOSITORY-LAYOUT.md](REPOSITORY-LAYOUT.md) | 文件整理、现存入口与上游格式 2 差距 |
 | [PLATFORM-BASELINE-20261029.md](PLATFORM-BASELINE-20261029.md) | 补充公开的硬件 nonce/APFS/SMP/内存历史证据 |
