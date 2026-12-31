@@ -1,5 +1,11 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+
+- M4 阶段 1 默认关闭移植完成（0641/0642/0643 + DT `hios-gpu-metal`）；默认关闭候选
+  `t12-a650-m4-defaultoff` 已刷并启动验证（`OVERLAY?` 无 manifest、`TRUST?` 2 个 base 模块、
+  UI state=2）；M4 激活仍待用户授权。
+
+
 > **2026-12-31 Codex 交接**：优先 GPU/M4；显示亮+触摸正常（用户确认于 `origdisp27hold`，
 > 当前设备 `origdisp30dvals`）；亮度滑块按用户要求暂缓。完整现场、授权边界与 GPU 下一步见
 > [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。

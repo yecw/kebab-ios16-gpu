@@ -2,8 +2,9 @@
 
 > **2026-12-31 Codex 交接**：GPU/M4 任务交接与当前设备/授权状态见
 > [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。
-> 当前 `origdisp30dvals` 显示亮、触摸正常（用户确认）；亮度滑块暂缓；M4 的 Preboot/trust/
-> accelerator 发布授权尚未确认。
+> 当前设备运行 `t12-a650-m4-defaultoff`（M4 阶段 1 默认关闭移植；`OVERLAY?` 无 manifest、
+> `TRUST?` 2 个 base 模块、UI state=2、无 panic）；显示/触摸沿用在 27hold 已验证的路径，
+> 亮度滑块暂缓；M4 的 Preboot staging/owner trust/accelerator 发布授权尚未确认。
 
 
 OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备仓库，当前工作分支

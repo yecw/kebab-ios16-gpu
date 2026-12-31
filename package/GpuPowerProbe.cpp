@@ -53,6 +53,7 @@
 #include <libkern/c++/OSSharedPtr.h>
 #include <kern/thread.h>
 #include <pexpert/pexpert.h>
+#include <pexpert/device_tree.h>
 #include <string.h>
 extern "C" {
 #include "GpuPowerBoard.h"
@@ -1208,6 +1209,32 @@ unsigned bootArg(const char *name, unsigned fallback) {
     PE_parse_boot_argn(name, &value, sizeof value);
     return value;
 }
+/* M4 / old 0068 compatibility: the DT /chosen switch names the accelerator path,
+ * while P33's M3 bring-up still uses the staged sheng-gpu-power chain. 0/absent
+ * keeps the current default-off boot; hios-gpu-metal=1/2 runs the full chain and
+ * hios-gpu-metal=2 publishes AGXAccelerator with MetalPluginName/ClassName. */
+static unsigned gpuChosenU32(const char *name, unsigned fallback) {
+    DTEntry entry;
+    const void *property = nullptr;
+    unsigned bytes = 0;
+    uint32_t value = 0;
+    if (SecureDTLookupEntry(NULL, "/chosen", &entry) != kSuccess || !entry ||
+        SecureDTGetProperty(entry, name, &property, &bytes) != kSuccess || !property || bytes < sizeof(value))
+        return fallback;
+    memcpy(&value, property, sizeof(value));
+    return value;
+}
+static unsigned gpuPowerMode(void) {
+    unsigned mode = 0;
+    if (!PE_parse_boot_argn("sheng-gpu-power", &mode, sizeof mode) || !mode) {
+        if (gpuChosenU32("hios-gpu-metal", 0)) mode = gpuChosenU32("hios-gpu-power", 9);
+    }
+    return mode > 9 ? 9 : mode;
+}
+static bool gpuMetalEnabled(void) {
+    if (bootArg("sheng-gpu-metal", 0) == 1) return true;
+    return gpuChosenU32("hios-gpu-metal", 0) >= 2;
+}
 volatile uint32_t gMetalStage = 0, gMetalRegistered = 0;
 volatile int gMetalKext = -99, gMetalStatus = 0;
 // Stages: 1 kext load attempted, 2 parent metaclass found, 3 own class registered, 4 object created and initialised, 5 published.
@@ -1562,7 +1589,7 @@ void gpuStart() {
         if (selftest) userClientTest();
         setRow(5, "P start");
         publishAndWrapperTest(selftest);
-        if (bootArg("sheng-gpu-metal", 0) == 1) publishMetal();
+        if (gpuMetalEnabled()) publishMetal();
     }
 }
 void heartbeat();
@@ -1873,9 +1900,7 @@ void gmuPrerequisites(const gpb_result &r) {
 }
 void probeThread(void *, wait_result_t) {
     registerExecObserver();
-    unsigned mode = 0;
-    PE_parse_boot_argn("sheng-gpu-power", &mode, sizeof mode);
-    if (mode > 9) mode = 9;
+    unsigned mode = gpuPowerMode();
     IOSleep(10000);
     native_gpu_power_stage = 1;
     unsigned have = 0;
@@ -1902,8 +1927,8 @@ void probeThread(void *, wait_result_t) {
 }
 
 extern "C" void sheng_gpu_power_probe(void) {
-    unsigned mode = 0;
-    if (!PE_parse_boot_argn("sheng-gpu-power", &mode, sizeof mode) || !mode || native_gpu_power_stage) return;
+    unsigned mode = gpuPowerMode();
+    if (!mode || native_gpu_power_stage) return;
     native_gpu_power_stage = 1;
     thread_t thread = nullptr;
     if (kernel_thread_start(probeThread, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);

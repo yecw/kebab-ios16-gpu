@@ -16,8 +16,8 @@ paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**"
 inputs = ["SM8250 f8d463f83d0e", "iPhone10,3 d22ap 20H392", "XNU 1b191cb58250"]
 configuration = ["schema_version = 2，kebab_defconfig，device:patches/xnu/series"]
 procedure = ["用配套的 20H392 profile 依次运行 defconfig、status、tree 和 release --check --no-deps。"]
-findings = ["8796 的 481 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。0625 至 0640 接在 0624 之后，收口原版 IOSurface 路径、增加 GOP source 2 只读抓帧、让 DCS/DCLK 资格门槛读取 NLD 硬件 IRQ vblank 快照，并在原版显示栈上以 AppleARMBacklight 身份自动完成 DCS 资格、发布背光服务；临时 0699 已移除；已原生构建并完成 origdisp14clean/origdisp16agx/origdisp17m2final/origdisp19gopcap3/origdisp20vblank5/origdisp22bkl2 实机验证，仍非完整 M2/M4。"]
-completion = ["核对 498 项顺序、内容摘要、版本、构建树和组件依赖。"]
+findings = ["8796 的 481 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。0625 至 0643 接在 0624 之后，收口原版 IOSurface 路径、增加 GOP source 2 只读抓帧、让 DCS/DCLK 资格门槛读取 NLD 硬件 IRQ vblank 快照，并在原版显示栈上以 AppleARMBacklight 身份自动完成 DCS 资格、发布背光服务；临时 0699 已移除；已原生构建并完成 origdisp14clean/origdisp16agx/origdisp17m2final/origdisp19gopcap3/origdisp20vblank5/origdisp22bkl2 实机验证，仍非完整 M2/M4。"]
+completion = ["核对 501 项顺序、内容摘要、版本、构建树和组件依赖。"]
 limits = ["主线没有随附该 OS profile，配套文件位于 UniXNU-main 的 profiles/os 下。"]
 next_action = ["发布时同时标明设备仓和含 20H392 profile 的主仓版本。"]
 [[area.evidence]]
@@ -27,7 +27,7 @@ result = "选用 SM8250、20H392 和独立的 8796 补丁系列。"
 [[area.evidence]]
 kind = "source"
 reference = "patches/xnu/series"
-result = "有序清单现为 498 项（移除临时 0699 后），含 0625 至 0640 的原版 IOSurface 收口、背光绑定、停编译内置表面/scaler、selftest 修复、GOP source 2 抓帧、NLD vblank 快照与 AppleARMBacklight identity 与 AppleARMBacklight identity 与 CoreBrightness nits range 与 hold-zero 与 unhandled property 与 DisplayBrightness payload/value 诊断补丁。"
+result = "有序清单现为 501 项（移除临时 0699 后），含 0625 至 0643 的原版 IOSurface 收口、背光绑定、停编译内置表面/scaler、selftest 修复、GOP source 2 抓帧、NLD vblank 快照与 AppleARMBacklight identity 与 AppleARMBacklight identity 与 CoreBrightness nits range 与 hold-zero 与 unhandled property 与 DisplayBrightness payload/value 诊断补丁与 M4 Preboot GPU overlay、trust 报告与 NativeSandboxGrant 移植。"
 
 [[area]]
 id = "firmware"

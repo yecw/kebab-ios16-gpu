@@ -214,14 +214,72 @@ python3 -B unixnu build kernel -D "$P33/kebab-ios16-gpu" --out "$P33/out-gpu" \
 - 候选镜像与日志：`../maintenance/t12-a650-origdisp*/`；当前 `origdisp30dvals/`。
 - 设备当前日志：`../maintenance/t12-a650-origdisp30dvals/{live.log,cc.log,slider.log}`。
 
+## 7.1 2026-12-31 12:40 进展（Codex 环境阻塞后，lead 继续阶段 1）
+
+- Codex CLI `0.169.0` 会话 `01a2c973-a2bc-73a1-8b23-77600092e8fb` 在本机启动后因缺少
+  `/opt/homebrew/Caskroom/codex/0.169.0/bin/codex-code-mode-host` 无法执行命令，未修改任何
+  文件/设备；随后由 lead 继续完成下述阶段 1 工作。
+- **P33 默认关闭移植**（已构建，未 staging/未刷 Preboot/未改 owner trust/未发布 accelerator）：
+  - `0641-kebab-m4-gpu-overlay-preboot.patch`：移植旧 0072 overlay/staging：
+    新文件 `bsd/dev/kebab_gpu_overlay.c`、`_format.h`，`kebab_ufs_boot_b_read`，
+    `kern_exec.c` 的 `kebab_gpu_overlay_prepare()`，mode 6 的 `kebab_gpu_overlay_stage()`
+    （仅在 `/chosen/hios-gpu-overlay-stage` + `/chosen/hios-gpu-overlay` 存在时动作），
+    `OVERLAY?` 只读报告。无 DT 属性时只打印 `KEBAB GPU OVERLAY: no manifest in the device
+    tree, nothing mounted`，不挂载/不写。
+  - `0642-kebab-m4-trust-report.patch`：移植 0071 `TRUST?` 外部 trustcache 模块报告
+    （`kern_trustcache.c` + P33 USB 命令 ID 75）。
+  - `0643-kebab-m4-native-sandbox-grant.patch`：移植参考
+    `UniXNU-main/patches/xnu/zzw-native-adreno-sandbox-grant.patch` 的
+    `NativeSandboxGrantProcess`（仅对显式设置该属性的服务、按进程名放行其 user client；
+    默认不影响任何服务）。
+  - `package/GpuPowerProbe.cpp`：加入 `/chosen/hios-gpu-metal` DT 开关（等价旧 0068 开关语义，
+    但接 P33 现有 Adreno650/AGX 的 `publishMetal` 与 `sheng-gpu-power` M3 链，而不是旧
+    `KebabNoAccelerator.cpp`）：
+    - 缺省/0：完全保持当前默认关闭（`gpuPowerMode()==0`、`gpuMetalEnabled()==false`）；
+    - 1：运行 M3 电源链（mode 9），不发布插件名；
+    - 2：运行 M3 电源链并在成功后 `publishMetal()`（`MetalPluginName=NativeAdrenoMetal`、
+      `MetalPluginClassName=NativeAdrenoMetalDevice`、`NativeSandboxGrantProcess=backboardd`）。
+    - 旧 0068 的 `KebabNoAccelerator`/`ACCEL?` open 计数未移植：P33 已有 Adreno650
+      `AGXAccelerator` 与 `GpuPowerProbe` metal rows，旧类会与新类重复；需要 open 计数时再按
+      旧 `KebabGpuAccelOpens.h` 接入。
+- **构建**（默认关闭，series 501 项，含 0632–0643）：
+  - raw kernel `f6daddb92b7761712725da071a403b7b33762c4121d94f21545a72c1db0e5ba1`
+  - adapted kernel `3a4d3c2957fd7b1fb0c4878f17f9c70dd0c6bc76876fe7c95ef1418241f64565`
+- **离线 M4 产物**（`../maintenance/t12-a650-m4-stage1/`，未 staging/未刷写）：
+  - staging ADT `1590d996…`（`hios-gpu-overlay` + `hios-gpu-overlay-stage` + `hios-gpu-metal=0`）
+  - normal-metal0 ADT `0006da58…`（`hios-gpu-overlay` + `hios-gpu-metal=0`）
+  - normal-metal2 ADT `80161ba7…`（`hios-gpu-overlay` + `hios-gpu-metal=2`）
+  - owner trust 3 模块 `e5fe8b99…`（原 Apple 2 模块不变）
+  - staging 基础 boot img `aa45542d…`；加 tail blob `dbb49a48…`（79,056,896 B < 96 MiB，
+    blob at `0x4800000`，sha `469a0e4b…`）
+  - normal-metal0 boot img `00ed3a46…`；normal-metal2 boot img `060ba791…`
+  - 工具：`mk-arg-boot.py` 增加 `--trustcache`（diff 见
+    `patches/hosts/mk-arg-boot-trustcache.patch`）；ADT chosen 注入用参考
+    `tools/kebab-adt-chosen.py`；boot tail 用参考 `tools/kebab-boot-tail.py`。
+- **默认关闭实机验证**（`origdisp30dvals` 长时 panic 后恢复现场）：
+  - 现象：`origdisp30dvals` 在约 4.4 小时运行后（watchdog `polls=16020 beats=1604`）进入
+    panic，FWLOG 环只保留正常 swap/watchdog 到 panic console 启动，panic 原因未保留；设备
+    随后进入 fastboot（无串口），已知历史相似 userspace watchdog panic（约 2012 秒）但无法
+    归因本次；不声称长期稳定。
+  - 恢复：刷 `boot_b` 的 `t12-a650-m4-defaultoff`（仅 boot_b；ADT 为原 `a650-gmu-test`、
+    trustcache 为原 2 模块 `eb1475f6…`、无 DT overlay/metal 属性）：
+    - boot img `b74364396d3a123a5ec74aad88547181c5cfb70e1f61000e078edf99b2d0514e`
+    - 启动日志：`KEBAB GPU OVERLAY: no manifest in the device tree, nothing mounted`；
+      `OVERLAY?` 报告 no manifest；`TRUST?` 报告 base 2 模块 static loaded（module 0
+      2760 entries、module 1 61 entries、control absent）；自动 DCS/背光发布正常；
+      `UI?` SpringBoard `state=2 checkin-completed=1`，backboardd pid=56/aggregated 存活；
+      boot 后 ~4 分钟无 panic。
+  - 未写入 Preboot、未改 trust owner 模块、未发布 accelerator/插件；当前设备运行
+    `t12-a650-m4-defaultoff`。
+
 ## 8. 交接状态
 
 - [x] 显示可见 + 触摸正常（用户实机确认；当前 `origdisp30dvals` 运行中）
 - [x] 亮度根因/滑块路径已定位；亮度按用户要求暂缓
 - [x] M4 离线准备（owner trust 3 模块、overlay gen1、host test 588/589+591/591）
 - [ ] M4 路线/Preboot/trust/accelerator 发布授权（用户尚未确认）
-- [ ] 0068/0071/0072 与 boot-tail/DT/mk-arg-boot 的 P33 移植（默认关闭）
-- [ ] M4 受控实机验证（授权后）
+- [x] 0072/0071 移植、NativeSandboxGrant、P33 DT `hios-gpu-metal` 开关、boot-tail/DT/`mk-arg-boot --trustcache`（默认关闭，构建/离线/默认关闭实机验证；旧 0068 open 计数未移植）
+- [ ] M4 受控实机验证（需用户明确授权 Preboot staging/owner trust/accelerator 发布）
 
 > 交接原则：先保持当前可用的显示/触摸现场与三卷/Preboot/Data 可恢复；GPU 优先，但在
 > 未获 Preboot/trust/发布授权前只做离线/默认关闭移植与文档。

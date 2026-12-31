@@ -198,3 +198,24 @@ Preboot 目录，正常启动 RO）；与 P33 现有 `0234` bindfs、74,199,040 
 5. 记录：失败原样记录，不以服务存活替代功能验收；最终由用户确认是否保留 M4 改动。
 
 在获得 §4 授权前，不实施上述改动；当前设备保持 `origdisp20vblank5` 干净现场。
+
+## 6. 2026-12-31 12:40 阶段 1 实施记录（默认关闭，未授权 M4 激活）
+
+- 已实现并默认关闭构建（series 501 项，raw `f6daddb9…` / adapted `3a4d3c29…`）：
+  - `0641`：0072 Preboot GPU overlay/staging；`OVERLAY?`；无 `/chosen/hios-gpu-overlay`
+    时不挂载、不写，默认启动日志 `KEBAB GPU OVERLAY: no manifest in the device tree, nothing mounted`。
+  - `0642`：0071 `TRUST?` 只读报告（默认关闭实机已验证 base 2 模块、control absent）。
+  - `0643`：参考 zzw 的 `NativeSandboxGrantProcess`（仅显式设置该属性的服务按进程名放行）。
+  - `GpuPowerProbe.cpp`：`/chosen/hios-gpu-metal` DT 开关接 P33 现有 Adreno650 AGX 与
+    `publishMetal`（1/2 运行 M3 链，2 发布插件名）；旧 0068 `KebabNoAccelerator`/`ACCEL?`
+    open 计数未移植（P33 已有新 AGX 类与 metal rows）。
+- 离线产物（`maintenance/t12-a650-m4-stage1/`）：staging-tail img `dbb49a48…`（79,056,896B）、
+  normal-metal0 `00ed3a46…`、normal-metal2 `060ba791…`、owner trust 3 模块 `e5fe8b99…`、
+  staging/normal ADTs 与记录；`mk-arg-boot.py --trustcache` 已加（`patches/hosts/mk-arg-boot-trustcache.patch`）。
+- 默认关闭实机：`t12-a650-m4-defaultoff`（raw `f6daddb9…`、boot `b7436439…`、原 ADT
+  `a12d6f7e…`、原 2 模块 trustcache `eb1475f6…`）已刷 boot_b 并启动；`OVERLAY?` 无 manifest、
+  `TRUST?` 2 个 base 模块、UI state=2、无 panic（~4min 窗口）。
+- **仍未授权/未执行**：Preboot staging、owner trust 写入、normal-metal2 启动、accelerator/
+  插件发布、M4 验收；这些仍须用户明确确认。M3 mode 9/publishMetal 硬件链尚未在 M4 场景实机验证。
+- 设备在前一 30dvals 长时 panic 后经 fastboot 刷回默认关闭候选恢复；panic 原因未保留，
+  不声称长期稳定。

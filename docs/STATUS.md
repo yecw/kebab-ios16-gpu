@@ -1,4 +1,22 @@
 
+## 2026-12-31 12:40 M4 阶段 1 默认关闭移植与设备恢复（当前设备）
+
+- Codex CLI 因缺少 `codex-code-mode-host` 未执行；lead 继续阶段 1：
+  - 新增 `0641`（0072 Preboot GPU overlay/staging + `OVERLAY?`）、`0642`（0071 `TRUST?`）、
+    `0643`（`NativeSandboxGrantProcess`，参考 zzw 补丁）；`GpuPowerProbe.cpp` 接入
+    `/chosen/hios-gpu-metal` DT 开关（0=当前默认关闭，1/2=运行 M3 链，2=发布 AGXAccelerator）。
+  - 默认关闭构建 raw `f6daddb9…`、adapted `3a4d3c29…`；series 501 项。
+  - 离线 M4 产物（`maintenance/t12-a650-m4-stage1/`）：staging-tail img `dbb49a48…`、
+    normal-metal0 `00ed3a46…`、normal-metal2 `060ba791…`、owner trust 3 模块 `e5fe8b99…`；
+    未 staging/未写 Preboot/未改 trust/未发布 accelerator。
+- 设备恢复：`origdisp30dvals` 运行约 4.4 小时后 panic（watchdog polls=16020，FWLOG 无
+  panic 原因，随后 fastboot）；刷 `t12-a650-m4-defaultoff`（boot img `b7436439…`，原 ADT/
+  原 2 模块 trustcache，无 DT 开关）恢复。启动日志
+  `KEBAB GPU OVERLAY: no manifest in the device tree, nothing mounted`；`OVERLAY?` 无
+  manifest；`TRUST?` 2 个 base 模块；`UI?` state=2，backboardd pid=56，boot 后 ~4min 无
+  panic。未授权 M4 实机 staging/trust/发布仍待用户确认；亮度按用户要求暂缓。
+
+
 > **2026-12-31 Codex 交接**：GPU/M4 交接、授权边界与现场状态见
 > [`CODEX-GPU-HANDOFF-20261231.md`](CODEX-GPU-HANDOFF-20261231.md)。当前设备运行
 > `origdisp30dvals`（显示亮、触摸正常；亮度按用户要求暂缓；M4 尚未获 Preboot/trust/

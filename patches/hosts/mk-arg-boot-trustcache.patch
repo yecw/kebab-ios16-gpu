@@ -1,0 +1,28 @@
+--- a/mk-arg-boot.py
++++ b/mk-arg-boot.py
+@@ -30,6 +30,7 @@
+     ap.add_argument("--no-utc-refresh", action="store_true")
+     ap.add_argument("--kernel", help="replace EFI/UniXNU/Payloads/kernel.macho with this file")
+     ap.add_argument("--adt", help="replace EFI/UniXNU/Payloads/kernel.macho.adt with this file")
++    ap.add_argument("--trustcache", help="replace EFI/UniXNU/Payloads/kernel.macho.trustcache with this file")
+     a = ap.parse_args()
+     outdir = os.path.join(BASE, "maintenance", a.name)
+     os.makedirs(outdir, exist_ok=True)
+@@ -57,6 +58,8 @@
+             subprocess.run(["mcopy", "-o", "-i", payload, a.kernel, "::/EFI/UniXNU/Payloads/kernel.macho"], check=True)
+         if a.adt:
+             subprocess.run(["mcopy", "-o", "-i", payload, a.adt, "::/EFI/UniXNU/Payloads/kernel.macho.adt"], check=True)
++        if a.trustcache:
++            subprocess.run(["mcopy", "-o", "-i", payload, a.trustcache, "::/EFI/UniXNU/Payloads/kernel.macho.trustcache"], check=True)
+     # Read back the TOML from the FAT and compare byte-for-byte.
+     rb = subprocess.run(["mtype", "-i", payload, "::/EFI/UniXNU/unixnu.toml"], check=True, capture_output=True).stdout
+     if rb != new_toml.encode():
+@@ -65,7 +68,7 @@
+     files = {
+         "kernel.macho": (a.kernel or os.path.join(BASE, "check-ro-trace", "stage", "EFI", "UniXNU", "Payloads", "kernel.macho"), "KEBAB_KERNEL_OK"),
+         "kernel.macho.adt": (a.adt or os.path.join(BASE, "check-ro-trace", "stage", "EFI", "UniXNU", "Payloads", "kernel.macho.adt"), "KEBAB_ADT_OK"),
+-        "kernel.macho.trustcache": (os.path.join(BASE, "check-ro-trace", "stage", "EFI", "UniXNU", "Payloads", "kernel.macho.trustcache"), "KEBAB_TC_OK"),
++        "kernel.macho.trustcache": (a.trustcache or os.path.join(BASE, "check-ro-trace", "stage", "EFI", "UniXNU", "Payloads", "kernel.macho.trustcache"), "KEBAB_TC_OK"),
+     }
+     for fatname, (src, label) in files.items():
+         want = sha(src)
