@@ -117,22 +117,30 @@ PR #12 的 A5/A6 和 A8 缺口均保留。现有候选无法用来验收原版 G
    [0068:197–210](https://github.com/leafpmpmp/kebab-ios16/blob/dbf35eefbc933143295faf8ba0109952942bbc65/local-changes/0068-kebab-gpu-accel.patch#L197-L210)。
    这是对现有 GOP 生命周期的 P33 集成适配，不是同板 GOP 原样实现；同板原版 GOP 注册参考仍缺。
 
-### 构建证据（隔离副本 `maintenance/codex-a650-pr12-20261231/candidate`，与主仓三文件逐字节一致）
+### 构建证据（主仓 `4c931d9` 实际构建，附隔离副本复核）
 
-- 默认关闭（`UNIXNU_PIPA_GPU_ACCELERATOR=0`）：raw `kernel.macho` 63,668,224 B，
-  SHA-256 `37f7e54b6039cc8f66e4e8a051bd87eb689a17c5a3df94c5b856b067f7648452`；含
-  `unavailable: this kernel has no IOAccelerator`，无 `MetalPluginClassName` /
-  `NativeAdrenoMetalDevice`；`GpuProbe.o` 无 `hios-gpu-metal`。
-- 受控候选（`UNIXNU_PIPA_GPU_ACCELERATOR=1`）：raw `kernel.macho` 63,668,224 B，
-  SHA-256 `9f88d5169e9b9a49293cfade1ca41cb644803880bbecd753d2cb8739611c9a57`；含
-  `MetalPluginClassName`、`NativeAdrenoMetalDevice`、`hios-gpu-metal` 与新的 GOP 启动日志。
-- 两份内核均链接 `_native_gpu_probe`；`KebabGopDisplay.o` 引用 `_native_gpu_probe`、
-  `_native_gpu_metal_available` 与 `SecureDTLookupEntry/GetProperty`；`GpuProbe.o` 同时导出
-  `_native_gpu_metal_available`。实际回放 500 项补丁；构建树 `IOUserClient.cpp` 中
-  `NativeSandboxGrantProcess` 出现次数为 0（0643 仍排除，原 Sandbox 判定保留）。
-- 同一配置重新链接会改变原始 `kernel.macho` 摘要（本轮两轮构建可见），故上述 hash 只标识
-  这两次本机产物；未做 watchdog 后处理、未打包、未生成新刷写镜像。
-- 主仓三文件与隔离副本构建输入逐字节一致；本轮没有重新打包 ADT/trust/boot。
+- 主仓实际构建（`-D kebab-ios16-gpu --out out-gpu`，500 项补丁，`out-gpu` 与隔离副本均
+  回放相同补丁摘要）：
+  - 默认关闭（`UNIXNU_PIPA_GPU_ACCELERATOR=0`）：raw `kernel.macho` 63,619,072 B，
+    SHA-256 `d721d22a8b581be98d3b2302606b9599508ef42bb3c62bd65781ffed690e3c0e`；含
+    `unavailable: this kernel has no IOAccelerator`，无 `MetalPluginClassName` /
+    `NativeAdrenoMetalDevice`；`GpuProbe.o` 无 `hios-gpu-metal`。
+  - 受控候选（`UNIXNU_PIPA_GPU_ACCELERATOR=1`）：raw `kernel.macho` 63,619,072 B，
+    SHA-256 `88b313ecd4e62796c2823bfb0b57f06fb306fe79c43098225530f3729b2f58a1`；含
+    `MetalPluginClassName`、`NativeAdrenoMetalDevice`、`hios-gpu-metal` 与新的 GOP 启动日志。
+  - 两份内核均链接 `_native_gpu_probe` / `_native_gpu_metal_available`；`KebabGopDisplay.o`
+    引用 `_native_gpu_probe`、`_native_gpu_metal_available` 与
+    `SecureDTLookupEntry/GetProperty`。
+- 隔离副本 `maintenance/codex-a650-pr12-20261231/candidate`（与主仓三文件逐字节一致）复核：
+  accel0 raw 63,668,224 B `37f7e54b…`、accel1 raw 63,668,224 B `9f88d516…`；静态检查同上。
+- 两次 checkout 的路径/文件布局不同，使对象与原始内核的字节数和摘要不同（如 `GpuProbe.o`
+  593,376 与 593,424 B、`KebabGopDisplay.o` 239,816 与 239,976 B）；不要把 raw hash 跨构建
+  路径比较。同一路径重新链接也会改变原始内核摘要；上述 hash 只标识这两次本机产物。
+- 主仓与隔离副本构建树 `IOUserClient.cpp` 中 `NativeSandboxGrantProcess` 出现次数均为 0
+  （0643 仍排除，原 Sandbox 判定保留；内核里的该字符串来自 `GpuProbe.cpp` 的 `metal()` 属性
+  设置，不代表内核支持该属性）。未做 watchdog 后处理、未打包、未生成新刷写镜像。
+- 构建日志与原始内核存档在 `maintenance/codex-a650-pr12-20261231/m4-entry/`；本轮没有重新
+  打包 ADT/trust/boot。
 
 ### 当前设备与未授权边界
 

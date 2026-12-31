@@ -6,13 +6,15 @@
   `native_gpu_metal_available()`）、`KebabGopDisplay.cpp`（仅开关 >=2 且加速器代码可用时调用
   `native_gpu_probe()`）、`build-gpu-pipa-16k.py`（`UNIXNU_PIPA_GPU_ACCELERATOR` 缺省 0、
   受控候选设 1）。参考 alioth/pipa 的 probe 调用与旧 0068 DT 语义；同板原版 GOP 注册参考仍缺。
-- 隔离副本构建（主仓三文件逐字节一致）：
-  - 默认关闭 raw `kernel.macho` 63,668,224 B，`37f7e54b…`；无 `MetalPluginClassName`，
-    `GpuProbe.o` 无 `hios-gpu-metal`；含 unavailable 提示。
-  - 受控候选 raw `kernel.macho` 63,668,224 B，`9f88d516…`；含 `MetalPluginClassName`、
+- 主仓实际构建（`out-gpu`，500 项补丁）：
+  - 默认关闭 raw `kernel.macho` 63,619,072 B，`d721d22a…`；无 `MetalPluginClassName`，
+    含 unavailable 提示。
+  - 受控候选 raw `kernel.macho` 63,619,072 B，`88b313ec…`；含 `MetalPluginClassName`、
     `NativeAdrenoMetalDevice`、`hios-gpu-metal`；实机未验证。
-  - 实际回放 500 项补丁；`IOUserClient.cpp` 无 `NativeSandboxGrantProcess`（0643 仍排除）；
-    未做 watchdog 后处理/打包/生成刷写镜像。
+- 隔离副本复核：accel0 `37f7e54b…`、accel1 `9f88d516…`（均 63,668,224 B；checkout 路径不同
+  导致对象/内核字节数与摘要不同，见 A650 复核）。`KebabGopDisplay.o` 引用
+  `_native_gpu_probe`/`_native_gpu_metal_available`/`SecureDT*`；`IOUserClient.cpp` 无
+  `NativeSandboxGrantProcess`（0643 仍排除）；未做 watchdog 后处理/打包/生成刷写镜像。
 - 当前设备仍是 12:36 的旧默认关闭镜像 `t12-a650-m4-defaultoff`（boot `b7436439…`，raw
   `f6daddb9…`，501 项历史构建）：至 20:41 UI `state=2`、backboardd 存活、watchdog 约
   `polls=28920`、无 panic；本轮未刷机/未写设备/未触发 PAS13。
