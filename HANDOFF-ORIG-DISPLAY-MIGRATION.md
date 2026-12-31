@@ -16,7 +16,12 @@
   帧计数 25600→25609、IRQ 23091→23102、software-delta=0、6 次写、无 PLL/电压写；
   测试后 UI state=2、无 panic。M4 仍等待授权。
 
-- 设备运行 `origdisp22bkl2`；未发布 accelerator/插件、未改 M4 trust/Preboot/Data；禁止
+- 设备运行 `origdisp22bkl2`
+
+- 显示亮 + 触摸正常已由用户确认（`origdisp27hold`，0632–0637）；亮度滑块走未处理的
+  `DisplayBrightness` 字典，用户指示暂缓、优先 GPU。设备当前 `origdisp30dvals`。
+
+；未发布 accelerator/插件、未改 M4 trust/Preboot/Data；禁止
   PAS13/PIPAGPU。
 
 

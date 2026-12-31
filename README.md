@@ -69,13 +69,10 @@ client vptr 低 32 位。已在 ABI header 与 `NativeLegacyDisplay::supportedFr
   授权清单见 [`docs/M4-PLUGIN-DELIVERY-PLAN.md`](docs/M4-PLUGIN-DELIVERY-PLAN.md)；未获授权前
   不安装插件、不发布 accelerator。见 [`docs/ACCELERATOR-ABI-20H392.md`](docs/ACCELERATOR-ABI-20H392.md)。
   GPU 驱动独立仓库：[`yecw/Adreno650`](https://github.com/yecw/Adreno650)。
-- **显示收尾**：DCS 资格与背光服务已通过：`0634` NLD 硬件 IRQ sampler + `0635`
-  AppleARMBacklight 身份（impersonate=1/conforms=1）+ 自动 DCS 资格在用户态前完成，
-  CoreBrightness 实际发出 `service input=0 unit=nits-Q16.16 target=0 error=0` 并成功应用到
-  DCS51（`origdisp22bkl2`）。仍需人工唤醒/屏亮与亮度滑块确认、logical 1125×2436 与物理
-  1080×2400 差异、最终空闲 GOP 空屏/CA display 状态核对。
-  显示时钟 `DCLKTEST` 已通过（`error=0 restored=1`，divider 300→200→300、帧计数
-  推进、无软件 fallback、无 PLL/电压写）。
+- **显示收尾**：`origdisp27hold` 上用户实机确认**显示亮、触摸正常**（0635
+  AppleARMBacklight 身份 + 临时 hold-zero 保持初始 DCS 399；backboardd/SpringBoard 稳定）。
+  亮度滑块暂缓（滑块走未处理的 `DisplayBrightness` 字典；用户指示优先 GPU）；
+  显示时钟 `DCLKTEST` 已通过。
 - **原版 IOSurface 后续**：计划、补丁（`0625`–`0635`）与实机结果见
   [`docs/IOSURFACE-MIGRATION.md`](docs/IOSURFACE-MIGRATION.md)。下一步为 A650 对原版
   IOSurface 的 GPU BO 导入；`0632` 修复了 selftest 的 `IOUserClient2022` legacy

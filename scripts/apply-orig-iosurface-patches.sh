@@ -29,6 +29,11 @@ patches=(
 	"$repo/patches/xnu-8796-kebab/0633-kebab-orig-display-capture-gop-source2.patch"
 	"$repo/patches/xnu-8796-kebab/0634-kebab-orig-display-use-nld-vblank-snapshot.patch"
 	"$repo/patches/xnu-8796-kebab/0635-kebab-orig-display-backlight-applearmbacklight-identity.patch"
+	"$repo/patches/xnu-8796-kebab/0636-kebab-orig-display-backlight-corebrightness-nits-range.patch"
+	"$repo/patches/xnu-8796-kebab/0637-kebab-diag-hold-zero-brightness.patch"
+	"$repo/patches/xnu-8796-kebab/0638-kebab-diag-unhandled-backlight-property-log.patch"
+	"$repo/patches/xnu-8796-kebab/0639-kebab-diag-displaybrightness-payload-log.patch"
+	"$repo/patches/xnu-8796-kebab/0640-kebab-diag-displaybrightness-values-only.patch"
 )
 
 for patch in "${patches[@]}"; do

@@ -525,3 +525,18 @@ device:patches/xnu-8796-kebab/0634-kebab-orig-display-use-nld-vblank-snapshot.pa
 
 # Original display backlight: answer AppleARMBacklight metaclass and accept CoreBrightness property sets.
 device:patches/xnu-8796-kebab/0635-kebab-orig-display-backlight-applearmbacklight-identity.patch
+
+# Original display backlight: publish CoreBrightness digital-dimming-min-nits/user-accessible-max-nits range.
+device:patches/xnu-8796-kebab/0636-kebab-orig-display-backlight-corebrightness-nits-range.patch
+
+# DIAGNOSTIC: log CoreBrightness request keys and hold initial brightness against zero.
+device:patches/xnu-8796-kebab/0637-kebab-diag-hold-zero-brightness.patch
+
+# DIAGNOSTIC: log unhandled CoreBrightness property names (slider path).
+device:patches/xnu-8796-kebab/0638-kebab-diag-unhandled-backlight-property-log.patch
+
+# DIAGNOSTIC: log DisplayBrightness dictionary values and slider position units.
+device:patches/xnu-8796-kebab/0639-kebab-diag-displaybrightness-payload-log.patch
+
+# DIAGNOSTIC: log only DisplayBrightness dictionary events with values, not other unhandled keys.
+device:patches/xnu-8796-kebab/0640-kebab-diag-displaybrightness-values-only.patch

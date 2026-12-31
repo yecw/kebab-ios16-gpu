@@ -166,6 +166,26 @@ KEBAB DCLKTEST: end;
   aggregated 存活，无 panic；GOP 仍 blank（背光 0 nits/息屏）。
 - 该项不属于原始 M2 显示依赖表，但补强了原版显示栈的时钟/IRQ 资格证据。
 
+### 2.5 可见显示 + 触摸恢复（`origdisp27hold` / `origdisp30dvals`）
+
+在 `origdisp24cal`（sheng 校准字典缺键导致 backboardd SIGSEGV）与 `origdisp25plain`
+（无 AppleARMBacklight 身份导致 backboardd 在 swap #1 被 watchdog 杀、触摸失效）之后，回到
+`0635` 身份并加入临时 hold-zero：CoreBrightness 启动时发出 `brightness-nits-cap=65536`、
+`brightness-nits=0`，服务暂不把已由 DCS 确认的初始亮度 399 写为 0；保持
+`AppleARMBacklight` 身份以维持 backboardd/触摸链稳定。
+
+- 用户实机确认：**显示亮、触摸正常**（`origdisp27hold`）。
+- 运行状态：SpringBoard `state=2 checkin-completed=1`，backboardd pid=56 稳定（无 SIGSEGV/
+  watchdog 退出），GOP/CA 页正常刷新。
+- 后续亮度诊断（已按用户要求暂缓，优先 GPU）：
+  - `0636` 发布的 `digital-dimming-min-nits`/`user-accessible-max-nits` 未消除 CoreBrightness
+    的 0 nits 初始请求。
+  - 滑块变化实际发送到本服务的是未处理的 `DisplayBrightness`（OSDictionary：`Brightness`、
+    `Nits`、`NitsPhysical`、`DisplayType`）与 `DisplayBrightnessSliderPosition`；未处理时
+    走 `IOService::setProperties`，亮度不变。
+  - `0637` 仅作 hold-zero 诊断；`0638`-`0640` 为属性键/字典值诊断日志。
+- 用户明确：亮度不是当前重点，优先 GPU。
+
 ## 3. 可选 selftest 结果与已知问题
 
 ### 3.1 先前的“selftest 后续 panic”已定位为 APFS tool 策略冲突
@@ -224,7 +244,7 @@ KEBAB DRIVER TEST: UFS NXSB/completion/reentry/short/bounds/RO PASS (...)
 | 完整预链接与实机候选 | clean prelink 通过；`origdisp17m2final` 启动、显示、SpringBoard state=2、>240s 无 panic | 通过 |
 | 后段帧与 UI | `origdisp14clean`/`origdisp16agx` source 扫描帧 #14–#16 全屏 UI 2.56M/2.59M 非黑像素；`origdisp19gopcap3` GOP source 2 抓帧实测全屏 UI `2591997` 非黑像素 bbox 0,0–1079,2399；SpringBoard state=2 | 通过（自动像素证据 + checkin；未人工目视；随后 CA blank 帧使最终空闲态为空屏，见 §2.1） |
 | capture source 2/3 | source 3 仍返回 95；source 2 改接原版 `bootMapping` 后可用，能抓 GOP 全屏 UI 与 blank 状态（0633） | 通过（source 2 GOP 抓帧；source 3 原版 IOSurface ID 仍待实现） |
-| DCS 资格 / 背光服务 | `origdisp20vblank5`（手动 DSIPROBE）与 `origdisp22bkl2`（自动 DCS，0635 AppleARMBacklight 身份）：真实硬件 IRQ mode=1、无软件 fallback、`error=0 count=9 brightness=399/349/399`、发布 `native backlight-control`；CoreBrightness 实际发出 `service input=0 unit=nits-Q16.16 target=0 error=0`（DCS 应用成功） | 通过（消费端匹配已由真实请求证实；最终屏幕可见性/人工唤醒与亮度滑块待确认） |
+| 可见显示 / 触摸 | `origdisp27hold`（0635 身份 + hold-zero）：用户实机确认**显示亮、触摸正常**；backboardd pid=56 稳定、SpringBoard `state=2`、CA/GOP 刷新 | 通过（屏幕可见与触摸已恢复；亮度滑块/休眠关屏暂缓，优先 GPU） |
 | 显示时钟 / 硬件 IRQ | `DCLKTEST error=0 restored=1`：divider 300→200→300、帧计数 25600→25609、IRQ 23091→23102、无软件 fallback、6 次写、无 PLL/电压 | 通过（补充资格；非原始 M2 门槛） |
 
 **M2 显示依赖判定：达到干净候选门槛**（仍非 M4/Metal 完成；selftest 可选项目前不可用）。
