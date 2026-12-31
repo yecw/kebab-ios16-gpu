@@ -155,3 +155,50 @@ PR #12 的 A5/A6 和 A8 缺口均保留。现有候选无法用来验收原版 G
   在当前内核中不改变 Sandbox 判定；插件发现、客户端打开、真实 IOSurface 导入、方法 5 回退、
   围栏完成与 A8 SFNC 显示等待仍是 `NOT_RUN`/未实现。设备现场、Preboot、owner trust 与
   Data/SystemOS 未改动。
+
+## 2026-12-31 20:50 · 离线 M4 入口候选打包与 watchdog/存储核对（未授权、未刷写）
+
+在主仓 `4c931d9` 的 500 项补丁构建上，完成 watchdog owner 策略映射、存储 ABI 静态核对及离线
+ADT/镜像打包；均未写设备、Preboot、owner trust 或发布 accelerator。
+
+### 内核核对
+
+- 用 `scripts/boot123-20261029/adapt-watchdog-sandbox-policy.py` 对两份 raw 内核做 21 字节
+  只读平台类映射（原可执行字节、MACF 返回与其他策略不变）：
+  - 默认关闭 raw `d721d22a…` → adapted `eff9aa8fd716c53f2a80fe8163b8b0cfb2e9718cfdc134726ea1d7948968ee3a`
+  - 受控候选 raw `8c359c2b64c2a2b3f43c0b69cd16b08b6d3b05fff342f1a31a6d19116a5e4352` → adapted
+    `2c37bd01c0f9dd48d2b0bae6ed30e6790eb4b90febd29b798d1e82739a7b178b`（此前一轮同源
+    构建 raw 曾为 `88b313ec…`；原链接摘要会随轮次变化，本包以 `8c359c2b…` 为准）。
+- `audit-storage-abi.py` 对两份 adapted 内核通过：固定 20H392 存储文字段、10 个绑定、22 个
+  编译桥接槽位（结果 `storage-abi-accel0.json`/`storage-abi-accel1.json`）。
+
+### 离线 ADT 与镜像（`maintenance/t12-a650-m4-entry-20261231/`）
+
+- 基准 ADT 取当前设备历史镜像实际内嵌的 `maintenance/a650-gmu-test/kernel.macho.adt`
+  （`a12d6f7e…`，与 `t12-a650-m4-defaultoff`/`origdisp27hold` FAT 内 ADT 一致；`/chosen` 无 GPU
+  属性）。owner trust 3 模块 `e5fe8b99…`；overlay gen1 blob `469a0e4b…`；base 2 模块 trust
+  `eb1475f6…`。ADT 解码核对：
+  - `staging.adt` `1590d996…`：`hios-gpu-overlay`（704 B `e700bf10…`）+ `hios-gpu-overlay-stage`
+    （64 B `c79a662e…`）+ `hios-gpu-metal=0`。
+  - `normal-metal0.adt` `0006da58…`：overlay + `hios-gpu-metal=0`。
+  - `normal-metal2.adt` `80161ba7…`：overlay + `hios-gpu-metal=2`。
+- 打包（`mk-arg-boot.py`；M4 用 606 B/477 B 参数与原 2/3 模块信任，均通过 FAT 回读）：
+  - 默认关闭基线（accel0 adapted + 原 ADT + base trust）：boot img
+    `6987eb94079feb0a2b4f5429dbdca39c6316126ca533e6830fb89c3fe1ccf739`（74,199,040 B）。
+  - staging 基础镜像 `9523eb0f…`；经 `kebab-boot-tail.py` 追加 gen1 blob 得
+    `staging-tail.img` `98c1514ed443ba4047e5de2c7735f15397f811f3e053c647345ce0ca0528b79a`
+    （79,056,896 B < 96 MiB；base 前缀与 offset `0x4800000` 处 blob 已逐字节核对）。
+  - normal-metal0 img `54302929…`；normal-metal2 img `6cb05de2…`（均 74,199,040 B，
+    owner trust 3 模块；normal-metal2 的 `/chosen` 值为 `2`）。
+- 完整摘要与日志在 `maintenance/t12-a650-m4-entry-20261231/summary.json` 及
+  `maintenance/t12-a650-m4entry-*/`。这些是离线准备物，未生成/未刷任何新镜像到设备。
+
+### 未授权边界与适用限制
+
+- 本批 gen1 overlay/owner trust 对应旧预构建插件（cdhash `0abd6e00…`）；Codex 的 r514/r520
+  插件不匹配 gen1 owner 记录，因此候选只用于 M4 入口/基础设施验证，不代表 r520 插件资格。
+- staging 启动会在 mode 6 写 Preboot；normal-metal2 的 `/chosen/hios-gpu-metal=2` 会进入
+  mode 12（包含 GPU 硬件链与 PAS13/ZAP）。**禁止在未获用户当次明确授权时刷机/启动这些候选**；
+  PAS13/`PIPAGPU` 旧单次授权已用完。
+- 0643 仍未纳入，原 Sandbox 判定保留；插件发现、客户端权限、真实 IOSurface 导入、方法 5 回退、
+  围栏与 A8 SFNC 等待仍未验证/未实现。当前设备仍是 12:36 的旧默认关闭镜像，未改动。

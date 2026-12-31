@@ -1,6 +1,13 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
 
+> **2026-12-31 20:50 补记**：离线 M4 候选已打包到 `maintenance/t12-a650-m4-entry-20261231/`
+> （defaultoff `6987eb94…`、staging-tail `98c1514e…`、normal-metal2 `6cb05de2…`；watchdog
+> 映射与存储 ABI 核对通过）。gen1 仅匹配旧插件 `0abd6e00…`，不匹配 r514/r520；全部未授权、
+> 未刷写；staging 写 Preboot、normal-metal2 触发 mode 12/PAS13，需用户当次明确授权。
+
+
+
 > **2026-12-31 20:45 交接后状态**：Codex 已完成官方布局迁移与 A650 离线复核（最新
 > `00cd67c`，500 项补丁、15 个固定组件；详情见 `docs/A650-OFFLINE-20H392.md`）。Lead 已把
 > 默认关闭的 `/chosen/hios-gpu-metal=2` 启动入口接入实际 16K 构建（受控构建需

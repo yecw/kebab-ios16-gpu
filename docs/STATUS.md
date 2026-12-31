@@ -25,6 +25,17 @@
 
 [本轮复核](A650-OFFLINE-20H392.md)记录 500 项内核、r517 和 PR #12 的 A1/A5–A8 差距。设备保持原状。下文 501 项及 DT 开关描述属于 8d89f94，实际 16K 归档没有编入该开关。
 
+
+### 2026-12-31 20:50 更新：离线 M4 候选已备（未授权、未刷写）
+
+- watchdog owner 策略映射（21 字节）与存储 ABI 审计（10 绑定/22 槽）通过：accel0 raw
+  `d721d22a…` → adapted `eff9aa8f…`；accel1 raw `8c359c2b…` → adapted `2c37bd01…`。
+- 离线打包（`maintenance/t12-a650-m4-entry-20261231/`）：defaultoff img `6987eb94…`；
+  staging-tail `98c1514e…`（79,056,896 B，gen1 blob `469a0e4b…`）；normal-metal0 `54302929…`；
+  normal-metal2 `6cb05de2…`；ADT `1590d996…`/`0006da58…`/`80161ba7…`；owner trust `e5fe8b99…`。
+- gen1 对应旧插件 `0abd6e00…`，不匹配 r514/r520；staging 会写 Preboot，normal-metal2 进入
+  mode 12（含 GPU/PAS13）；均未授权/未刷机。当前设备仍为旧 `t12-a650-m4-defaultoff`。
+
 ## 2026-12-31 12:40 M4 阶段 1 默认关闭移植与设备恢复（当前设备）
 
 - Codex CLI 因缺少 `codex-code-mode-host` 未执行；lead 继续阶段 1：
