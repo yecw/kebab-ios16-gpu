@@ -1,6 +1,6 @@
 # kebab-ios16-gpu
 
-> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核通过预链接。默认构建（`PIPA_GPU_ACCELERATOR=0`）不启动 GPU 链；2026-12-31 20:45 起受控构建可用 `UNIXNU_PIPA_GPU_ACCELERATOR=1` 接入默认关闭的 `/chosen/hios-gpu-metal=2` 入口，**尚未实机发布 Metal、未刷机**。以下 501 项记录仅适用于原设备现场。
+> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核已实机启动（修复 `XnuPrelink` 的 `__PRELINK_INFO` 布局后）；M4 staging/overlay owner-trust 已验证，metal=0 未触发 GPU/PAS13。当前设备运行 r520 normal-metal0 候选（overlay gen2 mounted、TRUST 3 模块、UI state=2；auto DCS 因 overlay 时序返回 error=5，BACKLIGHT 未发布）。以下 501 项记录仅适用于旧设备现场。
 
 > **2026-12-31 Codex 交接**：GPU/M4 任务交接与当前设备/授权状态见
 > [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。

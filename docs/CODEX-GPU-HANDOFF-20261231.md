@@ -1,6 +1,14 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
 
+> **2026-12-31 21:15 补记**：首次实机启动发现并修复 `XnuPrelink` `__PRELINK_INFO` 布局回归
+> （host workaround 已在 `scripts/apply-xnu-prelink-fix.py`/`board.toml`）；r520 staging 已把
+> generation 2 写入 Preboot，normal-metal0 已实机验证 overlay gen2 + owner trust r520 +
+> UI state=2（metal=0，未触发 PAS13）；normal-metal2（mode 12/PAS13）尚未授权/未刷；auto DCS
+> 因 overlay check 延迟返回 error=5、BACKLIGHT 未发布，待修。当前设备为 normal-metal0 候选。
+
+
+
 > **2026-12-31 20:55 补记**：gen1 离线包独立复核 58/58 通过；另按 r520 插件生成 owner trust
 > `4f130782…` 与 overlay gen2（manifest `b314084b…`、blob `79261641…`），离线候选
 > staging-tail `1a233c1a…`、normal-metal2 `ce1fcbd1…`（复核 32/32）。仍全部未授权、未刷写；

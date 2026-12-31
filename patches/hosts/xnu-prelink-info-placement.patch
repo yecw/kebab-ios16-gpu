@@ -1,0 +1,15 @@
+--- a/emit_prelink.py
++++ b/emit_prelink.py
+@@ -303,7 +303,13 @@ def emit(native_data, original_data, roots, slide, early_security_init=None, pag
+                     '_PrelinkLinkKASLROffsets': struct.pack(f'<{len(offsets) + 1}I', len(offsets), *offsets),
+                     '_PrelinkKCID': hashlib.sha256(native_data + original_data).digest()[:16]}
+     xml = ET.tostring(to_xml(new_metadata), encoding='utf-8').replace(b' />', b'/>') + b'\0'
+-    info_va = align(max(s['va'] + s['size'] for s in native['segments'] if s['size']), page_size)
++    # XNU's non-fileset arm_vm_init uses the end of __PRELINK_INFO as
++    # vm_kernel_slid_top. Keep it above the appended components too, or
++    # ml_static_slide() zeros their segment/section addresses at boot and
++    # every kext fails with "module start pointer is outside of kext range".
++    info_va = align(max(s['va'] + s['size'] for s in [*native['segments'], *new_segments] if s['size']), page_size)
+     append_segment('__PRELINK_INFO', info_va, xml, align(len(xml), page_size), 3)
+     # Expand the existing command in verified Mach-O header padding; mapped
+     # payload offsets and all original kernel/component instruction bytes stay put.

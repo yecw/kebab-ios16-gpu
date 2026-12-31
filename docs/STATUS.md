@@ -1,3 +1,22 @@
+## 2026-12-31 21:15 · XnuPrelink 布局实机修复；M4 overlay/owner-trust 验证（设备当前状态）
+
+- 首次启动 500 项补丁内核失败（kext 全部报 `module start pointer is outside of kext range`）。
+  根因：`kits/XnuPrelink@117891a` 把 `__PRELINK_INFO` 放在追加组件之下（0x79c0000），
+  XNU `arm_vm_init` 以它末尾作为 `vm_kernel_slid_top`，`ml_static_slide()` 清零组件段地址。
+  已以 `scripts/apply-xnu-prelink-fix.py` + `board.toml` archives + `patches/hosts/...patch`
+  在构建树修复（子模块 pin 暂不动；上游 XnuPrelink 推送待凭据），修复后 `__PRELINK_INFO`
+  回到 0xadf4000。
+- 实机：
+  - 固定默认关闭 raw `23465922…`/adapted `2484cd80…`/img `58a6ab19…`：无 kext 错误、
+    display/DCS error=0、BACKLIGHT 发布、UI state=2、OVERLAY? 无 manifest、TRUST? 2 模块。
+  - r520 staging-tail `af66d390…`：generation 2 写入 `/private/preboot/.hios-gpu-2`，8 文件
+    16,632,712 B，every-boot check PASS；panic 后 `FASTBOOT` 回 fastboot。
+  - r520 normal-metal0 `ddad1100…`（当前设备运行）：overlay gen2 mounted、`TRUST?` 3 模块
+    （owner engineering `e7348dd7…`）、UI state=2；metal=0 未触发 GPU/PAS13。
+  - 已知回归：overlay check 333 ms 使 auto DCS 返回 error=5，BACKLIGHT 未发布（GOP swap/UI 正常）；
+    未刷 normal-metal2（metal=2→mode 12/PAS13，待用户单独明确授权）。
+- 工作区未提交子模块改动；设备当前为 normal-metal0 候选，Preboot `.hios-gpu-2` 已写。
+
 ## 2026-12-31 20:45 · M4 启动入口接入实际 16K 构建（离线，设备未刷写）
 
 - 基线：Codex `00cd67c`（500 项补丁、15 个固定组件；0641/0642 保留，0643 排除）。

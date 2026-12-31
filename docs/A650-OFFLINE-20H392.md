@@ -239,3 +239,53 @@ staging-tail 前缀、`0x4800000` gen1 blob、零填充与尺寸全部一致；a
   均需用户当次明确授权；0643 仍排除（原 Sandbox 判定保留），插件发现/客户端权限/真实导入/
   提交/围栏/A8 SFNC 等待仍未实机验证。r520 候选也未运行 overlay host test（格式与 r514/r512
   相同，由参考工具生成并核对记录；gen1 先前为 589/589）。
+
+## 2026-12-31 21:15 · 实机修复 XnuPrelink 布局；M4 staging + overlay + owner trust 验证
+
+用户授权“有必要的时候可以直接刷机”后，对主仓 500 项补丁内核做了首次实机验证。首次启动
+（`t12-a650-m4entry-defaultoff`，raw `d721d22a…`）失败：FWLOG 显示 Libm/corecrypto/
+CoreAnalyticsFamily/AMFI/IOSurface/IOReportFamily 等全部报 “module start pointer is outside
+of kext range”，随后 panic。证据保存在 `maintenance/t12-a650-m4entry-defaultoff/panic-fwlog.txt`。
+
+### 根因与修复
+
+- 新 `kits/XnuPrelink@117891a` 的 `emit_prelink.py` 计算 `__PRELINK_INFO` 位置时只取
+  `native['segments']`，把它放在 0x79c0000（低于追加的 `__PRELINK_TEXT`/`__PLK_TEXT_EXEC`/
+  `__PRELINK_DATA`）；而 XNU 非 fileset `arm_vm_init` 把 `__PRELINK_INFO` 末尾作为
+  `vm_kernel_slid_top`，导致 `ml_static_slide()` 在启动时把组件段/节地址清零，kext 全部无法通过
+  `OSKext::start` 的 range 检查。旧本地 emitter 明确注释并修复过这一点（`info_va` 取
+  native+new segments 的最大末尾）。
+- 仓库内以 host workaround 修复（`yecw/XnuPrelink` 子模块提交因本机无 gh-proxy 推送凭据未能
+  推送，主仓 keep 子模块 pin 不变）：
+  - `patches/hosts/xnu-prelink-info-placement.patch`（相对子模块的补丁记录）；
+  - `scripts/apply-xnu-prelink-fix.py` + `board.toml` 的 `archives` 第三步，在 prelink 前把修复
+    应用到构建树 `kits/XnuPrelink/emit_prelink.py`（幂等，已存在修复则 PASS）。
+- 修复后 `__PRELINK_INFO` 回到 0xadf4000（`__PRELINK_DATA` 之上）；`--page-size 16384` 保持不变。
+
+### 实机验证（固定后）
+
+- 默认关闭候选（raw `23465922…` → adapted `2484cd80…`，boot img
+  `58a6ab193b236096dbca2e8b30a37c19f1a68c2928dce05b4a0f87d5a166883a`）刷 boot_b：
+  无 kext 报错；AMFI/IOSurface/IOGPUFamily 正常；`NativeLegacyDisplay start ok`；auto DCS
+  `error=0` 且 `BACKLIGHT` 正常发布；`OVERLAY?` 无 manifest；`TRUST?` 2 个 base 模块；
+  `UI?` `state=2 checkin-completed=1`；`GOPDISP: swap` 正常。
+- 重跑 workaround 构建：accel0 raw `0e9d5f90…` → adapted `c2b3197a…`；accel1 raw
+  `40d5bc32…` → adapted `b0008484…`（均 `__PRELINK_INFO` 0xadf4000）；`audit-storage-abi.py`
+  通过（10 绑定/22 槽）。
+- r520 离线包（`maintenance/t12-a650-m4r520-fixed-20261231/`，修复后内核 `b0008484…`）：
+  - staging-tail `af66d3901ee0e638de49922a0302ed7022e4d5e1a9e923f25bfc5d5308285146`
+    （79,241,216 B）；刷入后 mode 6：`KEBAB GPU OVERLAY STAGE: generation 2, 8 entries,
+    16632712 bytes of files ... WRITTEN under /private/preboot/.hios-gpu-2`，every-boot check
+    `PASS (8 names listed)`，按预期 panic；panic 控制台 `FASTBOOT` 返回 fastboot。
+  - normal-metal0 `ddad11002a380ff7e4b4f0e1dcdada229f5b9c18a972114d0000b590bb2232c8`：刷入后
+    `KEBAB GPU OVERLAY: generation 2, 8 entries, 16632712 bytes of files: mounted`
+    （check 333,325 us）；`OVERLAY?` generation 2 mounted；`TRUST?` modules 3，module 2
+    engineering loaded entry `e7348dd7…`（r520 插件 cdhash）；`UI?` state=2 checkin=1；GOP
+    swaps 正常。`/chosen/hios-gpu-metal=0`，`native_gpu_probe` 未调用，PAS13/`PIPAGPU` 未触发。
+  - 未刷 normal-metal2（`d075c600…`，metal=2 → mode 12/PAS13），保留待用户单独明确授权。
+- 当前设备运行 normal-metal0 候选（overlay gen2 + owner trust r520 已加载，metal=0）；
+  **发现回归**：overlay check 耗时约 333 ms 使 auto DCS 的 vblank 检查返回 `error=5`，
+  `kebab_brightness_ready=0`，`BACKLIGHT` 未发布（面板仍处于固件亮度 399，GOP swap 与 UI
+  state=2 正常）。未在本次内修复；后续需把 overlay 检查与 DCS 资格时序解耦或允许 DCS 重试，
+  然后再评估 M4 激活。
+- 旧的 gen1 离线镜像与未修复 prelink 的 r520 镜像均不可再用于启动；仅保留作历史记录。
