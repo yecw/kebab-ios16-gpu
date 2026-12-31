@@ -26,6 +26,17 @@
 [本轮复核](A650-OFFLINE-20H392.md)记录 500 项内核、r517 和 PR #12 的 A1/A5–A8 差距。设备保持原状。下文 501 项及 DT 开关描述属于 8d89f94，实际 16K 归档没有编入该开关。
 
 
+
+### 2026-12-31 20:55 更新：离线核对闭环 + r520 候选
+
+- `t12-a650-m4-entry-20261231` gen1 离线包独立复核 58/58 通过（FAT/ADT/trust/tail/内核/审计）。
+- r520 插件离线候选已备于 `maintenance/t12-a650-m4-entry-r520-20261231/`：owner trust
+  `4f130782…`（原 2 模块不变，owner cdhash `e7348dd7…`）；overlay gen2 manifest
+  `b314084b…`/stage `f423bdd9…`/blob `79261641…`；staging-tail `1a233c1a…`（79,241,216 B）；
+  normal-metal2 `ce1fcbd1…`；ADT `59ca4bc7…`/`e7fb3730…`/`ddb8cf78…`；独立复核 32/32 通过。
+- 全部未刷写、未写 Preboot/trust、未触发 PAS13；设备仍为 12:36 旧 defaultoff。r520 候选
+  的 staging/mode 12 激活仍需用户当次明确授权；0643 未纳入，权限/导入/围栏/SFNC 仍未验证。
+
 ### 2026-12-31 20:50 更新：离线 M4 候选已备（未授权、未刷写）
 
 - watchdog owner 策略映射（21 字节）与存储 ABI 审计（10 绑定/22 槽）通过：accel0 raw

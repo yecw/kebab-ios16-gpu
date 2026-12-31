@@ -202,3 +202,40 @@ ADT/镜像打包；均未写设备、Preboot、owner trust 或发布 accelerator
   PAS13/`PIPAGPU` 旧单次授权已用完。
 - 0643 仍未纳入，原 Sandbox 判定保留；插件发现、客户端权限、真实 IOSurface 导入、方法 5 回退、
   围栏与 A8 SFNC 等待仍未验证/未实现。当前设备仍是 12:36 的旧默认关闭镜像，未改动。
+
+## 2026-12-31 20:55 · 离线核对闭环与 r520 候选准备（均未刷写）
+
+### 上一轮交付的独立核对
+
+对 `maintenance/t12-a650-m4-entry-20261231/` 的 gen1 离线包执行独立 `verify_offline.py`，58/58
+通过（结果 `verify.json`）：四份 boot 镜像的 Android 镜像摘要/FAT 内 kernel、ADT、trustcache
+逐字节匹配；ADT `/chosen` 属性正确（defaultoff 无 GPU 属性；staging 含 gen1 manifest/stage 且
+metal=0；normal-metal2 的 metal=2）；trust 模块数（base 2 / owner 3）与原 Apple 2 模块不变；
+staging-tail 前缀、`0x4800000` gen1 blob、零填充与尺寸全部一致；accel0/accel1 adapted 内核
+字符串与存储 ABI 审计结果一致。至此上一轮中断的离线打包任务已完整核对，无剩余离线项。
+
+### r520 插件离线候选（取代 gen1 旧插件候选）
+
+按 Codex 产出的 r520 插件（`maintenance/codex-a650-entry-history/r520/NativeAdrenoMetal.bundle`，
+可执行 16,629,648 B，SHA-256 `72409668…`，cdhash `e7348dd77c38f5a500a88bcc0f7a29bd74a92bca`）
+准备下一代离线材料，输出于 `maintenance/t12-a650-m4-entry-r520-20261231/`：
+
+- owner trust：`trust-append-module.py` 在 base 2 模块 `eb1475f6…` 后追加 owner 模块（1 条
+  cdhash `e7348dd7…`），输出 `owner-trust-r520.bundle` `4f130782…`；原 Apple 2 模块逐字节不变。
+- overlay generation 2：`kebab-gpu-overlay.py --generation 2 --publish --trust-bundle-record`；
+  manifest 704 B `b314084b…`、stage 64 B `f423bdd9…`、blob 3,741,097 B `79261641…`（8 entries、
+  16,632,712 B 文件、publish 标记、clients=backboardd/SpringBoard，沿用 gen1 参考 clients）。
+- ADT/镜像：staging `59ca4bc7…`、normal-metal0 `ddb8cf78…`、normal-metal2 `e7fb3730…`；
+  staging 基础 img `55a4ff0c…`、staging-tail `1a233c1a…`（79,241,216 B < 96 MiB，blob at
+  `0x4800000`）、normal-metal0 img `c96eef3d…`、normal-metal2 img `ce1fcbd1…`（均 74,199,040 B，
+  owner trust r520、606/477 B 参数）。独立 `verify_r520.py` 32/32 通过（`verify.json`）。
+- r520 候选沿用已通过 watchdog 映射与存储 ABI 审计的 `2c37bd01…` adapted 内核。
+
+### 仍未授权/未验证
+
+- 全部候选未刷写、未写 Preboot/owner trust、未触发 PAS13/`PIPAGPU`；当前设备仍为 12:36 的旧
+  defaultoff 镜像（至 20:49 UI `state=2`、无 panic）。
+- r520 候选的 staging 会写 Preboot，normal-metal2 会进入 mode 12（含 GPU 硬件链与 PAS13/ZAP），
+  均需用户当次明确授权；0643 仍排除（原 Sandbox 判定保留），插件发现/客户端权限/真实导入/
+  提交/围栏/A8 SFNC 等待仍未实机验证。r520 候选也未运行 overlay host test（格式与 r514/r512
+  相同，由参考工具生成并核对记录；gen1 先前为 589/589）。
