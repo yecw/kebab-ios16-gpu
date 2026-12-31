@@ -399,3 +399,57 @@ of kext range”，随后 panic。证据保存在 `maintenance/t12-a650-m4entry-
   AdrenoMetal 前端对 render server 的能力约束），或为压缩 &w4a 找到同板参考解码路径；不要再次
   关闭 NativeMetalXR10。
 
+## 2027-01-01 00:50（P4）· QuartzCore BGRA text-fixup + 压缩 `&BGA` stride：M4 显示帧首次被接受
+
+按 PR #13 计划与用户“授权”，在保留 XR10 alias 的前提下完成两条参考改动，并在实机
+normal-metal2（grant 候选）上验证：
+
+### 1. Native signed-text fixup（参考 `UniXNU-main/patches/xnu/native-text-fixup.patch`）
+
+- 新增 `patches/xnu-8796-kebab/0645-kebab-native-text-fixup.patch`（主线 series 502 项），
+  从 `/chosen/text-fixups` 读取 `<file>,<offset>,<original>,<replacement>`，在签名页校验
+  通过后修改指令。
+- 根据 QuartzCore 20H392 `CA::WindowServer::IOMFBDisplay::framebuffer_pixel_format`
+  （VM 0x1882c5320；dyld subcache `dyld_shared_cache_arm64.03` 文件偏移 0x1539320）：
+  - 先试强制返回 `RGhA`（0x52476841）：实机 text-fixup 生效，但 CA 提交的是压缩的
+    `&RhA`（0x26526841，stride 1088，alloc 21299200），仍被 `NativeLegacyDisplay` 拒绝。
+  - 改为强制返回 `BGRA`（0x42475241）：
+    `20488a52e048a872c0035fd6`（`mov w0,#0x5241; movk w0,#0x4247,lsl #16; ret`）+
+    `/product/artwork-display-gamut=sRGB`（`kebab-adt-product.py` 参考）。
+    实机 `text-fixup: dyld_shared_cache_arm64.03+0x1539320 (12 bytes) applied`，CA 提交
+    **`&BGA`**（0x26424741，pl=1，顶层 stride 1088，alloc 10649600）。
+- 记录：`patches/hosts/quartzcore-20h392-bgra-text-fixup.json`。
+
+### 2. GopFramebuffer 压缩 `&BGA` stride 处理（参考 pipa/gts7）
+
+- `NativeLegacyDisplay` 原先用顶层 `native_legacy_surface_stride`（&BGA 为 1088）做
+  `stride>=width*4` 校验而被拒；参考
+  `refs/UniXNU-pipa-macos27/drivers/GopFramebuffer/NativeLegacyDisplay.cpp` 的
+  `nativeSurfaceStride`（单平面 &BGA 的真实行步长）与 `refs/gts7xlwifi` 压缩格式
+  stride 回退，在 `NativeLegacyDisplay.cpp` 中为 `&BGA`（planes<=1）使用 64 字节对齐的
+  4 字节 BGRA 行步长（1080→4352）。
+- 以 host workaround 形式提交：`scripts/apply-gopframebuffer-bga-stride.py`（board.toml
+  首 archive 步骤）+ `patches/hosts/gopframebuffer-bga-stride.patch`；子模块 pin 未改，
+  构建后 revert 子模块工作文件。
+
+### 3. 实机结果（`t12-a650-m4-bgastride-normal2`）
+
+- kernel raw `674c1e39…` → adapted `49d9c16a…`（0645 + 0644 + prelink workaround +
+  GopFramebuffer workaround；**0643 grant 仅在本次离线候选临时加入**，主线仍不含 0643）；
+  boot img `457c880d577b0e9e8b829ac669300cd8945d21a285da7bda069c4146a90e7cbe`；
+  ADT `normal2-textfix-bgra.adt`（gen2 overlay、metal=2、sRGB、BGRA text-fixup），
+  owner trust r520 `4f130782…`，overlay gen2（r520 插件 `e7348dd7…`）。
+- 串口：`text-fixup: dyld_shared_cache_arm64.03+0x1539320 (12 bytes) applied`；
+  DCS error=0/BACKLIGHT 发布；overlay gen2 mounted；
+  - **无 `surface rejected` / `swap rejected`**；
+  - `GOPDISP: swap #1 rc=0x0 bytes=10368000`、`retire #1`，随后 #2/#3 均通过；
+  - backboardd pid 56、SpringBoard pid 26、launchd 存活；`UI?` state=2 checkin=1；
+  - `GPUDUMP`：`GPU m12`、`METAL ok: accelerator registered`、`row[21] ZAP nozap`；
+    `LIVE sub 157/157 t1 p0`、`row[30] SUBT n157 ... mt 206699 4692MB 288ms`（GPU 持续提交）；
+  - MACF 仅 FitnessWidget（未列清单）被拒，backboardd 打开成功。
+- **证据层说明**：以上是实机日志与 swap/GPU 提交证据；**画面像素正确性、颜色与触摸的人工
+  确认仍为 PENDING**（&BGA 行步长按 64 对齐 4352 估算，如画面偏移/条纹/颜色异常需按实际
+  plane stride 或对齐再调）。不把 `UI? state=2`、swap 接受或 `METAL ok` 单独写成 Metal 完成。
+- 当前设备运行此候选；回退：normal0 `a3082758…`、defaultoff `58a6ab19…`。Preboot 现有
+  gen2/3/4/5。人工确认后再按 PR #13 P6/P7/P8/P9 推进。
+

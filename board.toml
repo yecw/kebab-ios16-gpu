@@ -29,7 +29,9 @@ patch_series = ["device:patches/xnu/series"]
 # XNU 8796 builds KebabCPU, KebabPlatformExpert and pthread in-tree.
 # apply-xnu-prelink-fix.py is a host workaround for the pinned XnuPrelink
 # emitter; remove it once the __PRELINK_INFO placement fix is in the submodule.
-archives = ["build-gpu-pipa-16k.py", "build-gop-legacy-display-16k.py", "apply-xnu-prelink-fix.py"]
+# apply-gopframebuffer-bga-stride.py is a host workaround for the pinned
+# GopFramebuffer submodule's compressed &BGA stride; remove once upstream.
+archives = ["apply-gopframebuffer-bga-stride.py", "build-gpu-pipa-16k.py", "build-gop-legacy-display-16k.py", "apply-xnu-prelink-fix.py"]
 
 # Use the 20H392 emitter with relocation profiles. Its output still needs
 # the reference watchdog mapping before the storage ABI audit.

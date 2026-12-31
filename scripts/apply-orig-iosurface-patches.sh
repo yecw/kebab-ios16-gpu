@@ -37,6 +37,7 @@ patches=(
 	"$repo/patches/xnu-8796-kebab/0641-kebab-m4-gpu-overlay-preboot.patch"
 	"$repo/patches/xnu-8796-kebab/0642-kebab-m4-trust-report.patch"
 	"$repo/patches/xnu-8796-kebab/0644-kebab-m4-overlay-dcs-order.patch"
+	"$repo/patches/xnu-8796-kebab/0645-kebab-native-text-fixup.patch"
 )
 
 for patch in "${patches[@]}"; do

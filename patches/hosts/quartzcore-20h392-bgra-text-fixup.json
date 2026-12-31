@@ -1,0 +1,11 @@
+{
+  "note": "P4 native signed-text fixup for 20H392 QuartzCore: force CA::WindowServer::IOMFBDisplay::framebuffer_pixel_format (QuartzCore VM 0x1882c5320) to return BGRA. With /product/artwork-display-gamut=sRGB the render server then presents &BGA (0x26424741, top-level stride 1088, alloc 10649600), accepted after the compressed-&BGA stride handling from scripts/apply-gopframebuffer-bga-stride.py.",
+  "cache_file": "dyld_shared_cache_arm64.03",
+  "offset": "0x1539320",
+  "original": "f657bda9f44f01a9fd7b02a9",
+  "replacement": "20488a52e048a872c0035fd6",
+  "replacement_instructions": "mov w0,#0x5241; movk w0,#0x4247,lsl #16; ret",
+  "entry": "dyld_shared_cache_arm64.03,1539320,f657bda9f44f01a9fd7b02a9,20488a52e048a872c0035fd6",
+  "adt_property": "/chosen/text-fixups (NUL-terminated entry)",
+  "reference": "UniXNU-main/patches/xnu/native-text-fixup.patch; refs/gts7xlwifi/board.toml text_fixups sRGB/BGRA8 policy"
+}

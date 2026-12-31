@@ -549,3 +549,6 @@ device:patches/xnu-8796-kebab/0642-kebab-m4-trust-report.patch
 
 # M4: wait for auto DCS qualification before overlay check/mount (backlight/DSIPROBE ordering; DCS first, overlay second).
 device:patches/xnu-8796-kebab/0644-kebab-m4-overlay-dcs-order.patch
+
+# P4: native signed-text fixup support (reference UniXNU-main/patches/xnu/native-text-fixup.patch).
+device:patches/xnu-8796-kebab/0645-kebab-native-text-fixup.patch

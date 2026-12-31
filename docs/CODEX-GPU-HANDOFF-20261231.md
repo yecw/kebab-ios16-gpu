@@ -1,6 +1,12 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
 
+> **2027-01-01 00:50 P4 突破**：0645 native-text-fixup 强制 20H392 QuartzCore 返回 BGRA +
+> GopFramebuffer 压缩 `&BGA` stride 修复后，grant 候选实机首次接受显示 swap（#1–#3），
+> backboardd/SpringBoard 存活、UI state=2、GPU 持续提交（SUBT n157）。人工画面/触摸确认待做。
+
+
+
 > **2027-01-01 00:10 补记**：XR10-off 插件（`4e0fbba9…`，gen4）实机导致 backboardd
 > `Metal failed to build render pipeline` 崩溃（20H392 QuartzCore 无条件需要 XR10 管线），已证实
 > 不能关闭 NativeMetalXR10 alias。`&w4a`（0x26773461）stride=1088/alloc 21,299,200，非线性

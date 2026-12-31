@@ -156,3 +156,11 @@ PR #13 提交前，用户当时要求“指定详细计划并推进”，在见�
    未见。
 3. 其它 P4+ 项（权限、传输/BO_IMPORT、SFNC、像素与人工验收、P9 回退）按 PR #13
    计划依次执行，均需 P3 当次授权。
+
+## 7. P4 进展补记（2027-01-01 00:50）
+
+- 已用 native-text-fixup（0645）直接控制 `framebuffer_pixel_format`：返回 RGhA→CA 提交 `&RhA`；
+  返回 BGRA→CA 提交 `&BGA`（0x26424741，顶层 stride 1088，alloc 10649600）。
+- GopFramebuffer 按 pipa/gts7 参考为压缩 `&BGA` 增加 64 字节对齐（1080→4352）的行步长处理；
+  实机 swap #1–#3 被接受、GPU 持续提交（SUBT n157）、UI state=2；人工显示/颜色/触摸确认 PENDING。
+  细节见 `A650-OFFLINE-20H392.md` 文末。

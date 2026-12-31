@@ -1,6 +1,6 @@
 # kebab-ios16-gpu
 
-> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核已实机启动（修复 `XnuPrelink` 的 `__PRELINK_INFO` 布局后）；M4 staging/overlay owner-trust 已验证，metal=0 未触发 GPU/PAS13。已合并 PR #13 推进计划（`docs/ADVANCEMENT-PLAN-20270101.md`，基线 `a640a55`）；当前设备为 normal0 `a3082758…`（overlay gen2/TRUST 3/metal=0；本次 DCS error=0、BACKLIGHT 发布、UI state=2）。normal-metal2 已实机 `METAL ok` 注册，但 grant 候选显示端拒绝 `&w4a`；关闭 XR10 alias 会让 backboardd Metal pipeline 崩溃。P1 主机审计见 `docs/XR10-DISPLAY-AUDIT-20270101.md`；下一步实机实验待 P3 当次授权。以下 501 项记录仅适用于旧设备现场。
+> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核已实机启动（修复 `XnuPrelink` 的 `__PRELINK_INFO` 布局后）；M4 staging/overlay owner-trust 已验证，metal=0 未触发 GPU/PAS13。已合并 PR #13 计划并获用户授权推进 P4：通过 0645 native-text-fixup 强制 20H392 QuartzCore 返回 BGRA，并修正压缩 `&BGA` stride；当前设备运行 `t12-a650-m4-bgastride-normal2`（grant 候选，boot `457c880d…`）：GOPDISP swap 接受、GPU 持续提交（SUBT n157）、backboardd/SpringBoard 存活、UI state=2。**画面/颜色/触摸人工确认 PENDING**；P1 审计见 `docs/XR10-DISPLAY-AUDIT-20270101.md`。以下 501 项记录仅适用于旧设备现场。
 
 > **2026-12-31 Codex 交接**：GPU/M4 任务交接与当前设备/授权状态见
 > [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。

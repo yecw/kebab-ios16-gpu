@@ -1,3 +1,16 @@
+### 2027-01-01 00:50 突破：P4 BGRA text-fixup + &BGA stride；M4 显示帧首次被接受（人工确认待做）
+
+- 已按 PR #13 P4 在保留 XR10 alias 前提下：新增 0645 native-text-fixup（主线 502 项），
+  用 `/chosen/text-fixups` 将 20H392 QuartzCore `framebuffer_pixel_format` 强制返回 BGRA
+  （`dyld_shared_cache_arm64.03+0x1539320`；BGRA→`&BGA`，RGhA→`&RhA` 被拒）；
+  GopFramebuffer 增加压缩 `&BGA` 64-byte 对齐行步长处理（host workaround）。
+- 实机候选 `t12-a650-m4-bgastride-normal2`（boot `457c880d…`，kernel adapted `49d9c16a…`，
+  ADT `78268140…`，grant 0643 仅候选临时加入）：DCS error=0/BACKLIGHT；overlay gen2/TRUST 3；
+  **GOPDISP swap #1–#3 rc=0、无 reject**；backboardd/SpringBoard 存活；`UI? state=2`；
+  `GPUDUMP` LIVE sub 157/157、SUBT n157、METAL ok、ZAP nozap。
+- 人工画面/颜色/触摸确认 PENDING；Preboot gen2/3/4/5；回退 normal0 `a3082758…`/defaultoff
+  `58a6ab19…`。
+
 ### 2027-01-01 00:35 更新：PR #13 计划已合并；P0 normal0 恢复；P1 审计
 
 - PR #13 已合并（`a640a55`，计划 `docs/ADVANCEMENT-PLAN-20270101.md`）；本计划取代 PR #12。
