@@ -166,7 +166,7 @@ except Exception:
     sys.path.insert(0, str(ROOT/'kits/NativePrelink'))
     from native_prelink import macho, backed_offset
 
-kc_path = Path(os.environ.get('UNIXNU_KERNELCACHE') or '/Users/luminzhi/UniXNU/kebabwork/ipsw16/kernelcache20H392.macho')
+kc_path = Path(os.environ['UNIXNU_KERNELCACHE'])
 kc = kc_path.read_bytes(); kc_info = macho(kc)
 voff = backed_offset(kc_info['segments'], LEGACY_VPTR, 338 * 8, len(kc))
 legacy_slots = struct.unpack_from('<338Q', kc, voff)

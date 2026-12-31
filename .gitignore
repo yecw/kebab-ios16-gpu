@@ -19,9 +19,11 @@ __pycache__/
 
 # Local overrides and generated validation/build outputs.
 /local.toml
+local.toml
 /.cache/
 /out/
 /build/
+*.dtb
 
 # Local 16 KiB recipe inputs (symlinks into the workbench)
 refer/

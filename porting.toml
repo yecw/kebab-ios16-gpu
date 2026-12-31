@@ -6,18 +6,18 @@ schema_version = 1
 name = "kebab"
 soc = "SM8250"
 os_profile = "ios-16.7.16-20H392"
-summary = "OnePlus 8T KB2000，XNU 8796.141.3，16 KiB。20H392 已启动至原版 PID 1，正在进行首次维护。历史实机结果见 t12keys0615 检查点。"
+summary = "OnePlus 8T KB2000，XNU 8796.141.3，16 KiB，20H392。原版显示和触摸保留既有实机记录。组件与 Metal 对齐仅做离线验证。"
 
 [[area]]
 id = "configuration"
 status = "implemented"
 components = ["XnuPrelink", "DarwinBoot"]
-paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**", ".github/workflows/porting-record.yml", "patches/xnu/series", "scripts/build-xnu-*.sh", "scripts/xnu-16k-compat/**", "scripts/build-kebab-stubs.py", "scripts/kebab_stubs.c", "docs/**", "README.md"]
-inputs = ["SM8250 f8d463f83d0e", "iPhone10,3 d22ap 20H392", "XNU 1b191cb58250"]
+paths = ["board.toml", "feeds.toml", "unixnu.lock", "porting.toml", "configs/**", ".github/workflows/porting-record.yml", "patches/xnu/series", "scripts/build-xnu-*.sh", "scripts/xnu-16k-compat/**", "scripts/build-kebab-stubs.py", "scripts/kebab_stubs.c", "docs/**", "README.md", ".gitignore", "local.toml.example", "dts/**", ".gitmodules", "components.toml", "archive/native/**", "socs/sm8250", "kits/AdrenoFirmware", "kits/AdrenoPM4", "kits/ArmSmmu4K", "kits/XnuPrelink", "drivers/AppleKeyStoreState", "drivers/ArmDTPlatform", "drivers/QcaBluetooth", "drivers/QcomDwc3", "drivers/QcomGeniSpi", "drivers/ShengUfs", "drivers/SoftwareAES"]
+inputs = ["SM8250 f5e358f1b691", "iPhone10,3 d22ap 20H392", "XNU 1b191cb58250"]
 configuration = ["schema_version = 2，kebab_defconfig，device:patches/xnu/series"]
 procedure = ["用配套的 20H392 profile 依次运行 defconfig、status、tree 和 release --check --no-deps。"]
-findings = ["8796 的 481 个板级补丁和 5 个 Xcode 补丁使用一个有序清单。主线 10063 的补丁不参与。0625 至 0643 接在 0624 之后，收口原版 IOSurface 路径、增加 GOP source 2 只读抓帧、让 DCS/DCLK 资格门槛读取 NLD 硬件 IRQ vblank 快照，并在原版显示栈上以 AppleARMBacklight 身份自动完成 DCS 资格、发布背光服务；临时 0699 已移除；已原生构建并完成 origdisp14clean/origdisp16agx/origdisp17m2final/origdisp19gopcap3/origdisp20vblank5/origdisp22bkl2 实机验证，仍非完整 M2/M4。"]
-completion = ["核对 501 项顺序、内容摘要、版本、构建树和组件依赖。"]
+findings = ["8796 清单采用 495 个板级补丁和 5 个兼容补丁。0641、0642 来自同板 8d89f94，保留原版 IOKit Sandbox 检查，不含 0643。", "官方布局迁移进行中。dts/kebab.dts 与 local.toml.example 已加入仓库，生产 ADT 仍是 scripts/make-kebab-adt.py。布局文件补齐不是资格化里程碑。"]
+completion = ["核对 500 项顺序、内容摘要、版本、构建树和组件依赖。"]
 limits = ["主线没有随附该 OS profile，配套文件位于 UniXNU-main 的 profiles/os 下。"]
 next_action = ["发布时同时标明设备仓和含 20H392 profile 的主仓版本。"]
 [[area.evidence]]
@@ -27,13 +27,13 @@ result = "选用 SM8250、20H392 和独立的 8796 补丁系列。"
 [[area.evidence]]
 kind = "source"
 reference = "patches/xnu/series"
-result = "有序清单现为 501 项（移除临时 0699 后），含 0625 至 0643 的原版 IOSurface 收口、背光绑定、停编译内置表面/scaler、selftest 修复、GOP source 2 抓帧、NLD vblank 快照与 AppleARMBacklight identity 与 AppleARMBacklight identity 与 CoreBrightness nits range 与 hold-zero 与 unhandled property 与 DisplayBrightness payload/value 诊断补丁与 M4 Preboot GPU overlay、trust 报告与 NativeSandboxGrant 移植。"
+result = "500 项顺序和内容逐一匹配同板 8d89f94 的前 500 项和本轮 16 KiB 构建输入。"
 
 [[area]]
 id = "firmware"
 status = "implemented"
 components = ["DarwinBoot"]
-paths = ["firmware/**", "package/**", "drivers/DarwinBoot/**"]
+paths = ["firmware/**", "package/**", "drivers/DarwinBoot/**", "patches/xnu-8796-kebab/0236-*", "patches/xnu-8796-kebab/0610-*"]
 inputs = ["UniXNU/DarwinBoot 28bf7ae，nuwa 8796 参数布局，独立 EFI 使用 Mu_Basecore cfb93724，整机 FD 使用本地 Mu-Silicium a4c986f9"]
 configuration = ["firmware.packages 引入 tree/package、tree/drivers 和 tree/drivers/DarwinBoot。"]
 procedure = ["运行 unixnu build package、scripts/build-darwinboot.sh 和 unixnu build firmware，解开固件卷，对照 PE、PDB 与内核 DWARF。"]
@@ -54,11 +54,11 @@ result = "保留历史启动镜像和预链接摘要，用于核对来源。"
 id = "cpu"
 status = "implemented"
 components = []
-paths = ["drivers/KebabCPU/**", "patches/xnu-8796-kebab/*gic*", "patches/xnu-8796-kebab/*cpu*", "patches/xnu-8796-kebab/*platform-expert*"]
+paths = ["drivers/KebabCPU", "drivers/KebabCPU/**", "patches/xnu-8796-kebab/*gic*", "patches/xnu-8796-kebab/*cpu*", "patches/xnu-8796-kebab/*platform-expert*"]
 inputs = ["SM8250 GIC 和架构定时器"]
 configuration = ["KEBAB，XNU_NATIVE_ARCH_TIMER=y，XNU_ARMCPU=n"]
 procedure = ["检查 KEBAB 编译记录和内建 CPU 源，核对链接归档。"]
-findings = ["KebabCPU 和 KebabPlatformExpert 已在 XNU 内建，无需再链接 ArmCpu。"]
+findings = ["KebabCPU 固定至 63bda72，原目录归档。", "KebabCPU 和 KebabPlatformExpert 已在 XNU 内建，无需再链接 ArmCpu。"]
 completion = ["启动后核对 CPU 枚举、定时器和中断递送。"]
 limits = ["本轮未验证 SMP。"]
 next_action = ["对照历史串口记录核对各 CPU 上线状态。"]
@@ -88,7 +88,7 @@ result = "KEBAB 设置 __ARM_16K_PG__。"
 id = "storage"
 status = "implemented"
 components = []
-paths = ["patches/xnu-8796-kebab/*ufs*", "patches/xnu-8796-kebab/0191-*", "patches/xnu-8796-kebab/0192-*", "patches/xnu-8796-kebab/0256-*", "scripts/driver-standardization/**"]
+paths = ["patches/xnu-8796-kebab/*ufs*", "patches/xnu-8796-kebab/0191-*", "patches/xnu-8796-kebab/0192-*", "patches/xnu-8796-kebab/0256-*", "scripts/driver-standardization/**", "patches/xnu-8796-kebab/0255-*", "patches/xnu-8796-kebab/0615-*", "patches/xnu-8796-kebab/0641-*"]
 inputs = ["内建 Kebab UFS 和 20H392 IOStorageFamily"]
 configuration = ["XNU_NATIVE_UFS=n，使用 0070 板级驱动。"]
 procedure = ["使用本次编译树的 KebabPrelinkBindings.cpp 和 IOBlockStorageDevice.h 运行 audit-storage-abi.py。"]
@@ -109,11 +109,11 @@ result = "提供供体存储类与编译头文件的 ABI 审计。"
 id = "display"
 status = "implemented"
 components = []
-paths = ["patches/xnu-8796-kebab/*display*", "patches/xnu-8796-kebab/*framebuffer*", "patches/xnu-8796-kebab/*iosurface*", "scripts/driver-standardization/adt-gop-display.py", "scripts/tests/test-gop-display-adt.py", "scripts/apply-orig-iosurface-patches.sh", "scripts/tests/orig-iosurface/**"]
+paths = ["drivers/GopFramebuffer", "drivers/GopFramebuffer/**", "patches/xnu-8796-kebab/*display*", "patches/xnu-8796-kebab/*framebuffer*", "patches/xnu-8796-kebab/*iosurface*", "scripts/driver-standardization/adt-gop-display.py", "scripts/tests/test-gop-display-adt.py", "scripts/apply-orig-iosurface-patches.sh", "scripts/tests/orig-iosurface/**", "package/KebabGopDisplay.cpp", "scripts/build-gop-legacy-display-16k.py", "package/KebabNativeBacklightService.h", "patches/xnu-8796-kebab/063[7-8]-*"]
 inputs = ["KB2000 当前 GOP 和 CPU 合成显示链路"]
 configuration = ["保留 0377 CPU framebuffer 策略，XNU_NATIVE_LEGACY_DISPLAY=n。"]
 procedure = ["核对 framebuffer、帧提交与实际面板画面。"]
-findings = ["GOP 与缩放脚本使用同一个 ADT 编解码器。主机测试拒绝 6 个非法显示描述和 9 个非法缩放或树结构。启动显示 5 组、CPU 缩放核心 31 例、客户端 15 例和面板呈现 21 例通过。CPU 合成与 GPU 加速的验收独立。", "0625 停止发布内置 KebabSurfaceRoot，0626 拒绝把内置 surface ID 当作 compositor 抓帧，0627 把自测改到原版 IOCoreSurfaceRoot 与 IOMobileFramebuffer；0628 把 native backlight child 绑到原版 display 服务，0629/0631 停编译内置 scaler/surface，0630 隔离旧 framebuffer 的内置 surface 调用。", "origdisp12ios/origdisp13bl/origdisp14clean 已原生构建并实机验证：无 KebabSurfaceRoot，真实原版 IOSurface 1080x2400 stride 4352 alloc 10444800，全屏 UI 帧（2.59M 非黑像素），21 swaps/retire，capture source 2/3 返回 95，>240s 无 panic。"]
+findings = ["GopFramebuffer 固定至 90cbace，保留板级显示与背光入口，未验证新内核上屏。", "GOP 与缩放脚本使用同一个 ADT 编解码器。主机测试拒绝 6 个非法显示描述和 9 个非法缩放或树结构。启动显示 5 组、CPU 缩放核心 31 例、客户端 15 例和面板呈现 21 例通过。CPU 合成与 GPU 加速的验收独立。", "0625 停止发布内置 KebabSurfaceRoot，0626 拒绝把内置 surface ID 当作 compositor 抓帧，0627 把自测改到原版 IOCoreSurfaceRoot 与 IOMobileFramebuffer；0628 把 native backlight child 绑到原版 display 服务，0629/0631 停编译内置 scaler/surface，0630 隔离旧 framebuffer 的内置 surface 调用。", "origdisp12ios/origdisp13bl/origdisp14clean 已原生构建并实机验证：无 KebabSurfaceRoot，真实原版 IOSurface 1080x2400 stride 4352 alloc 10444800，全屏 UI 帧（2.59M 非黑像素），21 swaps/retire，capture source 2/3 返回 95，>240s 无 panic。"]
 completion = ["面板持续更新，触摸反馈与熄屏唤醒可见。"]
 limits = ["没有人工视觉确认或刷新率测量；独立小表面 create/lookup/map 脚本未单独编写（当前证据来自真实 compositor 路径）；0632 修复了 selftest 的 IOUserClient2022 legacy externalMethod panic；后续“selftest panic”已定位为 APFS tool=12 策略白名单不允许 kebab_driver_test=1（非 selftest 崩溃）；tool=1 维护 profile 下 surface/display/CPX/UFS 子项 PASS，但正常 tool=12 启动默认关闭 selftest；A650 BO 导入原版 IOSurface、source 3 原版 IOSurface ID 抓帧、logical 1125x2436、最终屏幕可见性/人工唤醒与亮度滑块确认、CA display 状态与 Metal 插件交付/信任/ABI 实测仍未完成；source 2 GOP 抓帧已实现并实测到全屏 UI（随后 CA blank 帧使空闲 GOP 为空）；0634 + 0635 + 自动 DCS 后 origdisp22bkl2 实测 AppleARMBacklight impersonate=1/conforms=1，CoreBrightness 发出真实请求 service input=0 unit=nits-Q16.16 target=0 error=0 并成功应用到 DCS51；当前空闲请求为 0 nits、GOP 最终 blank。"]
 next_action = ["M2 干净候选 origdisp17m2final 已复核；selftest 根因已定位为 APFS tool 策略冲突（保持策略不放宽）；下一步推进 Metal 插件交付/addon/trust 方案与 M4 授权、A650 BO 导入、IOGPU 704 provider；在 M4 授权前不发布 accelerator。"]
@@ -126,9 +126,9 @@ kind = "source"
 reference = "docs/IOSURFACE-MIGRATION.md"
 result = "记录原版 IOSurface 双栈残留、0625 至 0631 补丁、origdisp14clean 实机证据与后续阶段。"
 [[area.evidence]]
-kind = "device"
-reference = "maintenance/t12-a650-origdisp16agx/live.log"
-result = "20H392 预链接类 ABI：IOAcceleratorES 136 字节/168 vtable/[0,1,7] 覆写，IOGPU 704 字节；staged AGXAccelerator 实机构造成功但未发布（postModLoad=0、init=1、parentMatch=1、superMatch=1、instances=1，obj=0xfffffe1302134a40）。"
+kind = "source"
+reference = "docs/ACCELERATOR-ABI-20H392.md"
+result = "文档记录 20H392 预链接类 ABI：IOAcceleratorES 136 字节/168 vtable/[0,1,7] 覆写，IOGPU 704 字节；staged AGXAccelerator 实机构造成功但未发布。原始 live.log 在仓库外 maintenance/，未作为可核验 device 证据提交。"
 [[area.evidence]]
 kind = "source"
 reference = "docs/ACCELERATOR-ABI-20H392.md"
@@ -159,14 +159,14 @@ result = "保留 S3908 触摸驱动。"
 id = "gpu"
 status = "planned"
 components = []
-paths = ["patches/xnu-8796-kebab/*GPU*", "patches/xnu-8796-kebab/*A650*", "scripts/tests/test-adreno-client-contract-0609.cpp"]
+paths = ["kits/AdrenoFirmware", "kits/AdrenoFirmware/**", "kits/AdrenoPM4", "kits/AdrenoPM4/**", "kits/ArmSmmu4K", "kits/ArmSmmu4K/**", "patches/xnu-8796-kebab/*GPU*", "patches/xnu-8796-kebab/*A650*", "scripts/tests/test-adreno-client-contract-0609.cpp", "drivers/Adreno650/**", "package/gpu-pipa/**", "scripts/build-gpu-pipa-16k.py", "patches/xnu-8796-kebab/0619-*", "patches/xnu-8796-kebab/0620-*", "drivers/AdrenoMetal/OriginalAcceleratorABI.h", "scripts/data/ioaccelerator-base-abi-20H392.json", "patches/xnu-8796-kebab/064[12]-*", "scripts/tests/gpu-overlay/**", "scripts/tests/metal/**"]
 inputs = ["SM8250 Adreno 650"]
 configuration = ["XNU_NATIVE_ADRENO=n，板级历史补丁随 series 保留。"]
 procedure = ["区分时钟、离屏输出和实际桌面合成证据。"]
-findings = ["同板 0609 客户端契约和 A6xx 中断解码主机测试通过。Adreno650 089f006 的 11 项测试中 10 项通过，队列控制字检查失败。该版本和 d9113c6 仍要求 4 KiB CPU 页。官方 8518725 有混合页测试，未验证 A650 硬件支持。", "pipa a45eb59 的 9 组 C++ 主机测试和 0609 基础契约通过。其内核仍要求 4 KiB CPU 页，方法 19 和 21 返回不支持。NativeMetal 9a01f21 的补丁可应用，A740 PM4 主机回归通过。"]
+findings = ["三个 GPU kit 已切至固定提交，归档 35 个 A650 对象。", "同板 0609 客户端契约和 A6xx 中断解码主机测试通过。Adreno650 089f006 的 11 项测试中 10 项通过，队列控制字检查失败。该版本和 d9113c6 仍要求 4 KiB CPU 页。官方 8518725 有混合页测试，未验证 A650 硬件支持。", "pipa a45eb59 的 9 组 C++ 主机测试和 0609 基础契约通过。其内核仍要求 4 KiB CPU 页，方法 19 和 21 返回不支持。NativeMetal 9a01f21 的补丁可应用，A740 PM4 主机回归通过。"]
 completion = ["确认 20H392 上实际加速和可见输出。"]
 limits = ["20H392 的 _MTLDevice 为 528 字节，a28c12e 的 arm64 前端要求 536。新内核尚无 GPU IRQ、硬件离屏回读或 20H392 Metal 实测。", "17 份维护 ADT 均无 0609 要求的四个 GPU 固件属性。原厂 Recovery 未提供可用的 ADB 文件读取通道，未取得手机原件。"]
-next_action = ["查找同时满足内核参数间隔检查、32 MiB 物理基址对齐、版本 2 内存表和独立低地址 DMA 保留记录的同板 EFI 与测量流程。保留 CPU 显示路径，不回退 EFI。"]
+next_action = ["先核对 20H392 16 KiB 的实际注册入口、IOSurface 导入及显示围栏。默认保持 Metal 关闭。"]
 [[area.evidence]]
 kind = "source"
 reference = "docs/16K-P32-20261227.md"
@@ -183,6 +183,10 @@ result = "列出客户端版本、混合页测试、pipa 提交能力及失败�
 kind = "source"
 reference = "docs/16K-BRING-UP-20261203.md"
 result = "历史 Soft GPU 记录只覆盖部分初始化步骤。"
+[[area.evidence]]
+kind = "source"
+reference = "docs/A650-OFFLINE-20H392.md"
+result = "区分主机着色器、内核链接与实机提交。未发布 Metal。"
 
 [[area]]
 id = "network"
@@ -239,11 +243,11 @@ result = "保留现有 RTC 处理。"
 id = "packaging"
 status = "implemented"
 components = ["XnuPrelink"]
-paths = ["scripts/p1-run/prelink-fix/**", "scripts/data/**", "scripts/boot123-20261029/**"]
+paths = ["kits/XnuPrelink", "kits/XnuPrelink/**", "scripts/p1-run/prelink-fix/**", "scripts/data/**", "scripts/boot123-20261029/**", "scripts/package.sh", ".github/workflows/package.yml", "proprietary-files.txt"]
 inputs = ["20H392 kernelcache、KEBAB 原生内核、FairPlay 重定位配置"]
 configuration = ["os_overrides 使用 kits/XnuPrelink/emit_prelink.py，feeds.toml 选中 GFander 的 20H392 实现。"]
 procedure = ["unixnu build kernel 生成中间文件，再执行已有 watchdog 映射和存储审计。"]
-findings = ["主线 0ac4483 缺少 --relocation-profile。使用设备提供的组件对同一 P3 原生内核回放，两阶段均逐字节一致。"]
+findings = ["XnuPrelink 固定至 117891a，显式传入 16384。仅完成预链接，打包入口仍拒绝生成未验证镜像。", "主线 0ac4483 缺少 --relocation-profile。使用设备提供的组件对同一 P3 原生内核回放，两阶段均逐字节一致。"]
 completion = ["原版代码哈希、预链接和存储 ABI 一致，后续单独验证启动镜像。"]
 limits = ["已回读 64 MiB FAT 并按同板脚本封装 Android v2 镜像。尚未跑通完整 schema 2 打包命令。"]
 next_action = ["保持首次维护和正常启动配置分离，先验收新加密 Data。"]
@@ -256,11 +260,11 @@ result = "提供 20H392 的重定位参数接口。"
 id = "diagnostics"
 status = "implemented"
 components = []
-paths = ["drivers/KebabEarlyConsole/**", "patches/xnu-8796-kebab/*usb*", "patches/xnu-8796-kebab/*USB*"]
+paths = ["drivers/KebabEarlyConsole", "drivers/KebabEarlyConsole/**", "patches/xnu-8796-kebab/*usb*", "patches/xnu-8796-kebab/*USB*", "patches/xnu-8796-kebab/063[7-9]-*", "patches/xnu-8796-kebab/0640-*", "patches/xnu-8796-kebab/064[12]-*"]
 inputs = ["现有 USB CDC ACM 串口和早期控制台"]
 configuration = ["保留 0091、0092 和 0165，XNU_BOOT_PROGRESS=n。"]
 procedure = ["将串口时间线与启动记录和实际画面核对。"]
-findings = ["移除 0485、0487、0488 与 0490 定位补丁，不新增探针。"]
+findings = ["KebabEarlyConsole 固定至 c1f35cf，原目录归档。", "移除 0485、0487、0488 与 0490 定位补丁，不新增探针。"]
 completion = ["可区分启动阶段、故障与实际界面状态。"]
 limits = ["已有实机 USB 日志和 PID 1 栈，仍缺实际画面与日志的对应记录。"]
 next_action = ["保留阶段性检查记录，区分预期的维护结束与意外 panic。"]
@@ -273,14 +277,6 @@ kind = "source"
 reference = "docs/METAL-PLUGIN-COMPAT-20H392.md"
 result = "离线对照预构建 iOS16 NativeAdrenoMetal.bundle 与 P33 Adreno650：ABI version 2、open type 0x4147、tunnel/mailbox、方法 1-18、BO_IMPORT 与 Submit 回退路径一致；阻塞为 addon/trust 安装与 M4 授权。"
 [[area.evidence]]
-kind = "test"
-reference = "maintenance/t12-a650-origdisp19gopcap3/boot-capture-poll2.log"
-result = "0633 GOP capture source 2：1080x2400 stride 4320 BGRA stable；启动中实测全屏 UI nonblack=2591997 bbox=0,0-1079,2399 (crc 0xb6fe5b44)，随后 blank crc 0x61d6ba15 (nonblack=0)；source 3 仍 error=95；UI SpringBoard state=2，无 panic。"
-[[area.evidence]]
-kind = "test"
-reference = "maintenance/t12-a650-origdisp20vblank5/dsiprobe.log"
-result = "0634 + NLD INTID115 硬件 IRQ sampler：display irq start rc=0；DSIPROBE error=0 count=9 power=9c brightness=399/349/399 id=a5/5/1 software-delta=0；KebabBacklightControl 发布；UI state=2、SpringBoard/backboardd/aggregated 存活、无 panic。"
-[[area.evidence]]
-kind = "test"
-reference = "maintenance/t12-a650-origdisp22bkl2/live.log"
-result = "0635 + 自动 DCS：display irq start rc=0 (after display start)；auto DCS before userland；DSIPROBE error=0 count=9 brightness=399/349/399 id=a5/5/1；AppleARMBacklight metaclass=0xfffffe000ac42608 impersonate=1 conforms=1；CoreBrightness 发出 service input=0 unit=nits-Q16.16 target=0 error=0，DCS51/52 应用成功；UI state=2、无 panic。"
+kind = "source"
+reference = "docs/M2-CLEAN-QUALIFICATION.md"
+result = "文档记录 0633 GOP capture source 2 全屏 UI、0634 DSIPROBE 与 0635 AppleARMBacklight/CoreBrightness 观察。原始 maintenance 日志未入库，不能作为 porting-record 的 host/device 核验证据。"

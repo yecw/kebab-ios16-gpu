@@ -56,7 +56,8 @@ roots = [
   # IOMobileFramebufferLegacy lifecycle bound by GopFramebuffer's NativeLegacyDisplay.
   "com.apple.iokit.IOMobileGraphicsFamily",
 ]
-extra_args = ["--relocation-profile", "scripts/data/fairplay-relocation-profile-20H392.json"]
+# XnuPrelink defaults to 4096 for static prelink. Match [arch].page_size.
+extra_args = ["--page-size", "16384", "--relocation-profile", "scripts/data/fairplay-relocation-profile-20H392.json"]
 
 # Historical storage settings.
 [userdata]

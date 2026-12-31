@@ -2,7 +2,17 @@
 
 当前状态见 [STATUS.md](STATUS.md)，功能总览见[首页](../README.md)。适配方法参考 [UniXNU 移植指南](https://unixnu.com/zh/porting/)，文件职责参考[官方设备仓库说明](https://unixnu.com/zh/porting/device-repository)。本仓库现有布局与新版模板的差距见 [REPOSITORY-LAYOUT.md](REPOSITORY-LAYOUT.md)。
 
-## csfix-local 的 16 KiB 构建（2026-12-27）
+## 实际构建路线
+
+### 16 KiB 格式 2 合并入口
+
+以 [board.toml](../board.toml)、[有序清单](../patches/xnu/series) 和 [移植记录](../porting.toml) 为准。使用配有 `ios-16.7.16-20H392` profile 的 UniXNU 主树，详见 [P3](16K-FORMAT2-20261227.md)。保留本仓 15 个子模块的固定提交，使用 `kits/XnuPrelink`，无需切回旧的本地预链接目录。构建前核对 [私有输入](../proprietary-files.txt)。P33 的 `package/gpu-pipa/GpuFirmwareA650.c` 含固件字节，仅在本机使用，不纳入版本管理。
+
+按 [M4 验证记录](A650-OFFLINE-20H392.md) 回放 500 项补丁，包含 P33 的三卷前置补丁和 `0625`–`0642`。已移除诊断补丁 `0699`。内核通过 `unixnu defconfig kebab_defconfig` 和 `unixnu build kernel --kernelcache` 构建。先将 `UNIXNU_KERNELCACHE` 设为同一份 20H392 供体的绝对路径，GOP 与预链接共用该输入。静态预链接通过 `extra_args` 显式指定 `--page-size 16384`。离线时以 `--local-module` 指定与锁文件一致的本地源及 `soc:sm8250`。产物仍需单独完成 watchdog 映射、存储核对和设备验收。请勿据此写入分区。
+
+### 以下为历史路线
+
+### csfix-local 的 16 KiB 构建（2026-12-27）
 
 本分支使用 [有序清单](../patches/xnu/series)，先回放 KEBAB 板级补丁，再回放
 `scripts/xnu-16k-compat` 的 Xcode 16 兼容补丁。只有列入清单的补丁才会生效。

@@ -1,5 +1,7 @@
 # kebab-ios16-gpu
 
+> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核通过预链接。实际构建不读取 `hios-gpu-metal`，未实机发布 Metal。以下 501 项记录仅适用于原设备现场。
+
 > **2026-12-31 Codex 交接**：GPU/M4 任务交接与当前设备/授权状态见
 > [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。
 > 当前设备运行 `t12-a650-m4-defaultoff`（M4 阶段 1 默认关闭移植；`OVERLAY?` 无 manifest、
@@ -116,10 +118,11 @@ cd /Users/luminzhi/UniXNU/UniXNU-main
 export LC_ALL=C PATH="/opt/homebrew/bin:/opt/homebrew/opt/llvm/bin:$PATH" UNIXNU_NO_PRAM=1 JOBS=10
 unset UNIXNU_XNU_COMMIT XNU_NATIVE_PAN
 export UNIXNU_UNIQUE_CHIP_ID="$(cat /Users/luminzhi/UniXNU/secrets/UNIXNU_UNIQUE_CHIP_ID)"
+export UNIXNU_KERNELCACHE=/Users/luminzhi/UniXNU/kebabwork/ipsw16/kernelcache20H392.macho
 python3 -B unixnu build kernel \
   -D /Users/luminzhi/UniXNU/kebabwork/align16-20261227/p33-three-volumes-20261229/kebab-ios16-gpu \
   --out /Users/luminzhi/UniXNU/kebabwork/align16-20261227/p33-three-volumes-20261229/out-gpu \
-  --kernelcache /Users/luminzhi/UniXNU/kebabwork/ipsw16/kernelcache20H392.macho
+  --kernelcache "$UNIXNU_KERNELCACHE"
 ```
 
 之后需按 P33 工作区流程运行 `adapt-watchdog-sandbox-policy.py` 与 `mk-arg-boot.py` 打包；
