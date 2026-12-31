@@ -3,7 +3,9 @@
 当前能力以[首页](../README.md)和[STATUS](STATUS.md)为准。阶段文档保留当时状态，必须结合日期、版本和原始收据阅读；不要把较早的“下一步”覆盖到后续验收。
 
 最新主线以 [STATUS.md](STATUS.md) 顶部为准。推进计划见
-[ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md)。
+[ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md)；P1 主机审计见
+[XR10-DISPLAY-AUDIT-20270101.md](XR10-DISPLAY-AUDIT-20270101.md)。
+
 历史输入阶段：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
 
 ## 当前入口

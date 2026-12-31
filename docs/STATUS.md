@@ -1,3 +1,14 @@
+### 2027-01-01 00:35 更新：PR #13 计划已合并；P0 normal0 恢复；P1 审计
+
+- PR #13 已合并（`a640a55`，计划 `docs/ADVANCEMENT-PLAN-20270101.md`）；本计划取代 PR #12。
+- P0：设备已恢复 normal0 `a3082758…`；本次启动 `OVERLAY?` gen2 mounted、`TRUST?` 3 模块
+  （`e7348dd7…`）、`hios-gpu-metal=0`、`DSIPROBE error=0`、BACKLIGHT 发布、`UI?` state=2
+  （非新人工验收）。Preboot 现存 `.hios-gpu-2/3/4/5`；`.hios-gpu-5` 为计划前实验写入。
+- P1：`docs/XR10-DISPLAY-AUDIT-20270101.md` 记录 QuartzCore 帧缓冲选择反汇编
+  （默认 RGhA；bit3 extended colors→BGRA；扩展色→b3a8/&RhA/&w4a；bit22 选 &w4a；插件
+  `supportsExtendedXR10Formats` 不参与该选择）、参考审计、计划前 ca8bit/sRGB ADT 实验
+  与仍缺项；0644 series 注释已修正。P3 授权前不再做设备写操作。
+
 ### 2027-01-01 00:10 更新：XR10-off 失败（backboardd 管线）；恢复 normal0
 
 - XR10-off normal2（gen4/`4e0fbba9…`/boot `2861fc38…`）实机：overlay gen4/TRUST/GPU 注册正常，
