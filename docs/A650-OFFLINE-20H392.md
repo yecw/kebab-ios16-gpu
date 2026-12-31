@@ -53,3 +53,19 @@
 | A8 写帧与像素 | 仍缺 SFNC 消费实现，实机 `NOT_RUN` |
 
 隔离候选仅用于离线验证。仓库驱动、生产编译开关、原版权限检查和设备现场未改动。
+
+## 同板历史、原版 GOP 和 r520 复核
+
+### 注册入口
+
+- [当前 GOP 桥接](../package/KebabGopDisplay.cpp#L465-L481)源自 Perseus。当前在 `NativeLegacyDisplay::start` 成功后绑定背光，另有未发布的对象探测。检查 `orig-display-migration` 的 GOP 桥接历史，未找到发布 mode 12 的版本。
+- [Perseus 的对应位置](https://github.com/likeulike/perseus-ios16-port/blob/7f65466ba220311ade6572859ec2c953add3015d/package/PerseusGopDisplay.cpp#L771-L811)确有加速器注册，受 `gpu-metal` 控制，服务挂到 display provider。它使用 [20H392 / 4 KiB / A630](https://github.com/likeulike/perseus-ios16-port/blob/7f65466ba220311ade6572859ec2c953add3015d/README.md#L5-L17) 和专用 allocator，另含本分支不采用的进程权限扩展。不能作为 16 KiB A650 mode 12 原样移植的入口。
+- GFander 的 [ios16](https://github.com/GFander/UniXNU-kebab/blob/d5c9c62db752f225a288b88959d3754edc94138a/package/LegacyDisplayProbe.cpp#L475-L480)、[A650 分支](https://github.com/GFander/UniXNU-kebab/blob/0995f6ee4ed2e94f862658768db18e88d1c57311/package/LegacyDisplayProbe.cpp#L475-L480)和 [0609 集成分支](https://github.com/GFander/UniXNU-kebab/blob/86c66de44bf348036cce02af763d415db544f8e0/package/LegacyDisplayProbe.cpp#L475-L480)都从旧版 `LegacyDisplayProbe` 进入 `sheng_gpu_power_probe`。该调用与 PR #12 当前 16 KiB 归档的 `native_gpu_probe` 不同，原版 GOP 的 mode 12 启动入口仍缺参考。
+
+### 显示等待与插件
+
+- 同板 [0070](https://github.com/leafpmpmp/kebab-ios16/blob/dbf35eefbc933143295faf8ba0109952942bbc65/local-changes/0070-kebab-gpu-surface.patch#L125-L143)在内核提交时给可写导入记录 fence，[0086](https://github.com/leafpmpmp/kebab-ios16/blob/dbf35eefbc933143295faf8ba0109952942bbc65/local-changes/0086-kebab-scaler-wait.patch#L43-L78)在软件缩放器复制前等待。两者依赖旧的 Kebab 客户端和显示栈，未消费 SFNC。对本分支已回放的 16 KiB 构建树执行 `git apply --check`，0068、0069、0070、0086 均缺上下文或目标文件，未应用补丁。
+- 上游 [r520](https://github.com/ye3912/NativeMetal-a650-ios16/commit/d78967bdd2e8ef37e849aa0f0792bc8397b97bdb)在 [方法 9 发送端](https://github.com/ye3912/NativeMetal-a650-ios16/blob/d78967bdd2e8ef37e849aa0f0792bc8397b97bdb/rust/backend-xnu-adreno/src/lib.rs#L2850-L2876)保持 SFNC 格式。提交环容量有变，[插件仍只在内核声明能力后启用环](https://github.com/ye3912/NativeMetal-a650-ios16/blob/d78967bdd2e8ef37e849aa0f0792bc8397b97bdb/rust/backend-xnu-adreno/src/lib.rs#L789-L802)，[本分支未报告这一能力](../drivers/Adreno650/NativeAdrenoUserClient.cpp#L217-L223)。r520 未新增 XNU 或 GOP 消费端。
+- 按[上游构建工作流](https://github.com/ye3912/NativeMetal-a650-ios16/blob/d78967bdd2e8ef37e849aa0f0792bc8397b97bdb/.github/workflows/build-ios16-a650.yml#L50-L83)复用固定 Mesa `85fda3b36405`。离线交叉构建和严格签名检查通过，主机测试 126/126。r520 与 r517 的 10 个依赖和 613 个导入清单逐字节相同。插件主程序为 16,629,648 字节，SHA-256 为 `724096683c231c3e2b76d079a99963f60b8d96397bf5f987147c7ad0668a51a8`。
+
+PR #12 的 A5/A6 和 A8 缺口均保留。现有候选无法用来验收原版 GOP 注册及逐表面 SFNC 等待。未生成新的刷写镜像，设备未写入。
