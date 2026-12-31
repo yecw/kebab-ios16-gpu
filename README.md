@@ -1,5 +1,11 @@
 # kebab-ios16-gpu
 
+> **2026-12-31 Codex 交接**：GPU/M4 任务交接与当前设备/授权状态见
+> [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。
+> 当前 `origdisp30dvals` 显示亮、触摸正常（用户确认）；亮度滑块暂缓；M4 的 Preboot/trust/
+> accelerator 发布授权尚未确认。
+
+
 OnePlus 8T（一加 8T，kebab / Qualcomm SM8250）16 KiB 页原生 XNU 设备仓库，当前工作分支
 `orig-display-migration`：在保持三卷 userdata、Preboot/加密 Data 与 SpringBoard 可恢复的
 前提下，把显示栈从内置 `KebabSurface`/`KebabFramebuffer` 迁移到原版

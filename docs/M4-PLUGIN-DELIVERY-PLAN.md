@@ -1,5 +1,13 @@
 # M4 预构建 Metal 插件交付/信任方案与授权清单
 
+> **2026-12-31 交接更新**：用户已指示“亮度不是重点，优先搞 GPU”，但尚未确认本文件 §4 的
+> Preboot staging / owner trust / accelerator 发布授权。交接文档见
+> [`CODEX-GPU-HANDOFF-20261231.md`](CODEX-GPU-HANDOFF-20261231.md)；当前设备运行
+> `origdisp30dvals`（显示亮、触摸正常）。旧 0068/0071/0072 对 P33 的 dry-run 结果：
+> 0072 仅 `bsd/conf/files`、`bsd/dev/kebab_usb.c`、`bsd/kern/kebab_apfs_probe.c` 冲突，
+> 0071 仅 `kebab_usb.c` 冲突；0068 尚未 dry-run。
+
+
 日期：2026-12-30（Asia/Shanghai）。对象：kebab / SM8250 / 16 KiB XNU 8796.141.3 /
 iOS 16.7.16 20H392，`orig-display-migration` 分支。本文是 M4 的**方案与授权请求**，不是
 已执行记录：当前没有安装插件、没有发布 accelerator、没有修改 rootfs/Data/trustcache。

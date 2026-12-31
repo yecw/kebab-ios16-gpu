@@ -1,3 +1,9 @@
+
+> **2026-12-31 Codex 交接**：GPU/M4 交接、授权边界与现场状态见
+> [`CODEX-GPU-HANDOFF-20261231.md`](CODEX-GPU-HANDOFF-20261231.md)。当前设备运行
+> `origdisp30dvals`（显示亮、触摸正常；亮度按用户要求暂缓；M4 尚未获 Preboot/trust/
+> 发布授权）。
+
 ## 2026-12-30 · M2 原版显示栈候选（`orig-display-migration` 分支）
 
 > 分支实机记录，不替代 0609/M4 公开资格；M4/Metal 仍未执行。

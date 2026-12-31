@@ -1,5 +1,10 @@
 # HANDOFF — P33 16K 原版显示栈迁移（2026-12-30 13:59 暂停交接）
 
+> **2026-12-31 Codex 交接**：优先 GPU/M4；显示亮+触摸正常（用户确认于 `origdisp27hold`，
+> 当前设备 `origdisp30dvals`）；亮度滑块按用户要求暂缓。完整现场、授权边界与 GPU 下一步见
+> [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。
+
+
 ## 2026-12-30 22:10 更新 — AppleARMBacklight 身份、自动 DCS、CoreBrightness 请求
 
 - `0635` 参考 sheng `AppleARMBacklight.cpp`：非 PAC arm64 vtable impersonation 使
