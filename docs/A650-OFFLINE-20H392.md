@@ -24,3 +24,32 @@
 - 按[着色器步骤](GPU-M4-20H392.md#20h392-桌面着色器)用 r514 原版工具重跑。QuartzCore 7/7 组特化通过，冷写入和热命中各 138，仍有 4 个 imageblock 布局或阶段不支持。RenderBox 47 项通过，命中此清单 0 项。三份 JSON 均与来源仓结果逐字节一致。
 - [r517 上游工作流](https://github.com/ye3912/NativeMetal-a650-ios16/blob/596766fde70eb65e483600d632f29d0da8ff5fda/.github/workflows/build-ios16-a650.yml#L50-L83)配套 Mesa `85fda3b36405`。按[主机用例](GPU-16K-20261231.md#L48-L60)加 `cargo test --locked --offline --lib -p nm-shader-store`，后端 25、规划器 51、schema 4、模拟 FFI 42、着色器存储 4，合计 126 项通过。
 - r517 iOS 16.0 插件严格签名检查通过。主程序 16,629,648 字节，SHA-256 为 `33a30e2d20264a4e0ca6376035c5e46e9f96df0c1dd561288b9724e2aa9e5792`。对比 r514，`xcrun nm -um` 排序后 613 行与 `xcrun otool -L` 的 10 条依赖均相同。只核对导入差异，未验证真机加载或系统信任。
+
+## PR #12 后续验证 · 注册入口与 SFNC
+
+基线为已推送的 `8dc31f2`。离线候选沿用原板配置、组件提交、20H392 供体和 500 项补丁。仅在隔离副本按 [alioth 的归档配置](https://github.com/FFT-infra/UniXNU-alioth/blob/e4f9243be178bb6af46feef63e8b05019cefb65b/scripts/build-adreno650.py#L98-L102)，把现有 mode 12 的编译宏设为 `PIPA_GPU_ACCELERATOR=1`。使用[开发入口](DEVELOPMENT.md)执行 `unixnu defconfig` 和 `unixnu build kernel --kernelcache`，静态预链接使用 16384 字节页。500 项补丁摘要逐项一致，构建树的 `IOUserClient.cpp` 与基线逐字节相同。
+
+### A1 · 注册编译与调用证据
+
+- 候选 `kernel.macho` 为 63,668,224 字节，SHA-256 为 `07ad22d1ba985282e216dc213b17bf72dfe1d42f4125769e67f9fb708b39397c`。归档日志记录 35 个 A650 对象，此外还有一个原版类符号绑定对象。绑定覆盖 20H392 `IOAcceleratorES` 的三个导入。候选存在 `MetalPluginClassName` 和 mode 12 的注册成功分支字符串。基线和候选均无 `hios-gpu-metal` 字符串。
+- [mode 12](../package/gpu-pipa/GpuProbe.cpp#L2738) 编入暂存类初始化、插件属性和 `attach/registerService` 调用。现有入口只由 [0619 的维护分支](../patches/xnu-8796-kebab/0619-kebab-pipa-gpu-probe.patch#L35)引用。对新旧 `libKebabLegacyDisplay.a` 执行 `xcrun nm -A`，均没有 `_native_gpu_probe` 引用。现有 GOP 入口仅做[未发布的类构造探测](../package/KebabGopDisplay.cpp#L478)。
+- 同板 [leafpmpmp 0068](https://github.com/leafpmpmp/kebab-ios16/blob/dbf35eefbc933143295faf8ba0109952942bbc65/local-changes/0068-kebab-gpu-accel.patch#L197-L210) 对应 20H392 和 16 KiB，但以没有同名类和匹配的预链接 personality 为前提，[自行定义 IOGPU](https://github.com/leafpmpmp/kebab-ios16/blob/dbf35eefbc933143295faf8ba0109952942bbc65/local-changes/0068-kebab-gpu-accel.patch#L296-L307)。本分支已[预链接原版 IOGPUFamily](../board.toml#L47-L60)，[原版 IOGPU 为 704 字节](ACCELERATOR-ABI-20H392.md#L27-L34)。因此保留现有类绑定，排除 0068 的类注册路径。
+- [instantnoodlep](https://github.com/ye3912/UniXNU-instantnoodlep/blob/122276e5fd7d86f001a509c25f482c5c50ba1db5/README.md#L5-L16) 符合 20H392 和 SM8250，使用 4 KiB 页。[pipa](https://github.com/DevEslam1/UniXNU-pipa-macos27/blob/a45eb59b566925bd4a76c9619e3f85cfb310290c/package/LegacyDisplayProbe.cpp#L715-L721) 在另一条显示生命周期调用 `native_gpu_probe`，所用 [OS profile](https://github.com/DevEslam1/UniXNU-pipa-macos27/blob/a45eb59b566925bd4a76c9619e3f85cfb310290c/board.toml#L25) 是 21H461。以上资料可用于对照，缺少直接适配本分支原版 GOP 生命周期的调用实现。
+
+### A8 · SFNC 与显示等待
+
+- 基线和候选的 `NativeLegacyDisplay.late.o` 都把 `native_adreno_surface_fence` 解析到 `KebabGopDisplay.o`。反汇编只有 `mov w0, #0` 和 `ret`，对应 [原有 CPU 显示桥接](../package/KebabGopDisplay.cpp#L357-L362)。该入口没有把 [方法 9 保存的 BO 元数据](../drivers/Adreno650/NativeAdrenoUserClient.cpp#L758-L768)用于显示等待。
+- pipa 的固定版 [GopFramebuffer](https://github.com/UniXNU/GopFramebuffer/blob/06b3fbf5d403ccf80c6b7395333945b3e47aa37a/NativeLegacyDisplay.cpp#L1799-L1818) 有按表面键查询的接口。但 [SM8250 后端](https://github.com/DevEslam1/UniXNU-pipa-macos27/blob/a45eb59b566925bd4a76c9619e3f85cfb310290c/package/PipaDisplay.cpp#L1787-L1799)忽略表面键，只返回全局 submitted/retired 和 `kFenceReadyGlobal`。随附的 [GOP 补丁](https://github.com/DevEslam1/UniXNU-pipa-macos27/blob/a45eb59b566925bd4a76c9619e3f85cfb310290c/patches/gopframebuffer/0002-gpuwrote-use-backend-fence-for-scaled-frames.patch#L5-L28)把缩放帧也交给该查询，仍未消费 SFNC。
+- 官方 [Adreno740](https://github.com/UniXNU/Adreno740/blob/9bf9160945029173f2c64a688f8caed8d74927c5/NativeAdrenoPublish.cpp#L1053-L1105) 确实按表面物理页和 ring 状态跟踪围栏，[GopFramebuffer 主线](https://github.com/UniXNU/GopFramebuffer/blob/9c23b508716d5aef18e2cbc319fcb7c8c1e00444/NativeLegacyDisplay.cpp#L2076-L2101) 也提供对应查询入口。该实现来自 SM8550/A740 的内核提交跟踪，未接收 r517 的 SFNC。
+- 在本轮核对的 pipa 及其固定子模块、instantnoodlep、同板 kebab、FFT-infra/Adreno650、elish-XNU/Adreno650、yecw/Adreno650 和 tb371fc 中未找到 SFNC 消费端。已有的 [r517 发送端](https://github.com/ye3912/NativeMetal-a650-ios16/blob/596766fde70eb65e483600d632f29d0da8ff5fda/rust/backend-xnu-adreno/src/lib.rs#L2835-L2862)从导入 BO 取句柄，发送 12 字节标记和围栏值。仍缺把该 BO 对应到当前 GOP 呈现的表面并按同一围栏等待的参考实现。
+
+### PR #12 状态
+
+| 验收项 | 结果 |
+| --- | --- |
+| A1 主机及构建 | mode 12 的 20H392 / 16 KiB 编译和预链接通过 |
+| A5/A6 受控启动与 Metal 枚举 | 仍缺匹配的启动调用，实机 `NOT_RUN` |
+| A7 真实 IOSurface 导入及提交 | 源码对照沿用前文，实机 `NOT_RUN` |
+| A8 写帧与像素 | 仍缺 SFNC 消费实现，实机 `NOT_RUN` |
+
+隔离候选仅用于离线验证。仓库驱动、生产编译开关、原版权限检查和设备现场未改动。
