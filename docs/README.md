@@ -2,7 +2,7 @@
 
 当前能力以[首页](../README.md)和[STATUS](STATUS.md)为准。阶段文档保留当时状态，必须结合日期、版本和原始收据阅读；不要把较早的“下一步”覆盖到后续验收。
 
-最新主线：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
+最新主线：[A650 推进计划](A650-ADVANCEMENT-PLAN.md)（计划文档，Metal/accelerator 发布尚未实机资格）、[M4 插件交付与授权清单](M4-PLUGIN-DELIVERY-PLAN.md)、[M2 原版显示栈收口](M2-CLEAN-QUALIFICATION.md)。触摸与画布历史：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
 
 ## 当前入口
 
@@ -40,6 +40,12 @@
 | [DISPLAY-SCALE-20261031.md](DISPLAY-SCALE-20261031.md) | 真实缩放参数修复 |
 | [GPU-DISPLAY-INPUT-REVIEW-0424.md](GPU-DISPLAY-INPUT-REVIEW-0424.md) | 0424 版本的指南复核，需结合最新状态阅读 |
 | [DIRECTION-GPU-DISPLAY-INPUT.md](DIRECTION-GPU-DISPLAY-INPUT.md) | 更早设计输入，不作为当前验收 |
+| [A650-ADVANCEMENT-PLAN.md](A650-ADVANCEMENT-PLAN.md) | 当前 A650/M4 推进计划；只规划，不声称 Metal 已验收 |
+| [M4-PLUGIN-DELIVERY-PLAN.md](M4-PLUGIN-DELIVERY-PLAN.md) | M4 插件交付、trust 与授权清单 |
+| [M2-CLEAN-QUALIFICATION.md](M2-CLEAN-QUALIFICATION.md) | M2 原版显示栈收口与干净候选 |
+| [ACCELERATOR-ABI-20H392.md](ACCELERATOR-ABI-20H392.md) | 20H392 IOAcceleratorES / IOGPU ABI 与未发布探针 |
+| [METAL-PLUGIN-COMPAT-20H392.md](METAL-PLUGIN-COMPAT-20H392.md) | 预构建 Metal 插件与 P33 驱动离线兼容审计 |
+| [CODEX-GPU-HANDOFF-20261231.md](CODEX-GPU-HANDOFF-20261231.md) | GPU/M4 交接；设备现场以 STATUS 顶部为准 |
 
 ## 蓝牙资料（无线功能延期）
 
