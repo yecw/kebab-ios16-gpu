@@ -1,5 +1,10 @@
 # A650 离线复核与 PR #12 评审
 
+
+> **SFNC 后续**：producer（r520 `SFNC`+LE u64 `SET_METADATA`）、GopFramebuffer
+> `native_adreno_surface_fence` 契约与 P33 接入步骤见
+> [SFNC-DISPLAY-FENCE.md](SFNC-DISPLAY-FENCE.md)；目前仍未实现，P33 为 stub。
+
 > **2026-12-31 20:45 更新**：M4 的编译开关与 `/chosen/hios-gpu-metal` 启动入口已接入实际 16K
 > 构建路径（默认关闭；受控构建需 `UNIXNU_PIPA_GPU_ACCELERATOR=1`）。下方“开关尚未接入实际构建”
 > 描述的是 Codex 复核时点的基线；新构建证据与未授权边界见文末新增节。设备未刷写。
