@@ -69,3 +69,19 @@
 - 按[上游构建工作流](https://github.com/ye3912/NativeMetal-a650-ios16/blob/d78967bdd2e8ef37e849aa0f0792bc8397b97bdb/.github/workflows/build-ios16-a650.yml#L50-L83)复用固定 Mesa `85fda3b36405`。离线交叉构建和严格签名检查通过，主机测试 126/126。r520 与 r517 的 10 个依赖和 613 个导入清单逐字节相同。插件主程序为 16,629,648 字节，SHA-256 为 `724096683c231c3e2b76d079a99963f60b8d96397bf5f987147c7ad0668a51a8`。
 
 PR #12 的 A5/A6 和 A8 缺口均保留。现有候选无法用来验收原版 GOP 注册及逐表面 SFNC 等待。未生成新的刷写镜像，设备未写入。
+
+## P33 启动材料回读
+
+按 [P3.2 封装记录](16K-P32-20261227.md#L47-L49)和 [prelink 目录核对](16K-P32-20261227.md#L431-L435)，只读比较 `origdisp27hold` 和 `m4-defaultoff`。前者是亮屏与触摸的人工验收点，后者是随后恢复默认关闭的历史镜像。
+
+| 项 | origdisp27hold | m4-defaultoff |
+| --- | --- | --- |
+| Android v2 镜像字节数 | 74,199,040 | 74,199,040 |
+| 镜像 SHA-256 | `f025dc791fe7f72ab3354a9f4141f7f5ee9189520a99a2ea6640106cda56f5ea` | `b74364396d3a123a5ec74aad88547181c5cfb70e1f61000e078edf99b2d0514e` |
+| FAT 内核 SHA-256 | `1fc980bd99199b446a98cae051a4a6f0b05fd1045164c5d0109b2813a6b3bf06` | `3a4d3c2957fd7b1fb0c4878f17f9c70dd0c6bc76876fe7c95ef1418241f64565` |
+
+- 用 Mu-Silicium `a4c986f` 的 BootShim 和原打包参数重编。两份镜像的 BootShim 与重编结果逐字节一致。Android v2 中的 FD、DTB 和零填充回读一致，FD 在 `0x300000` 处的 FAT 与历史输入一致。两份 FD 的 FAT 以外区域均与 P33 `check-ro-trace` 相同。
+- 两份镜像的 FAT 内核各自匹配存档的 adapted 文件。它们的 ADT 逐字节相同，均含 `/arm-io/kebab-display` 的 `display-subsystem` 属性。这份 ADT 与早期 P33 的 `check-ro-trace` 版本不同。因此后续若复用已验收的显示输入，应以两份历史镜像实际内嵌的 ADT 为准。
+- 两份原始信任缓存均与 P33 基线逐字节相同，ADT 中均无 M4 overlay 或 GPU 启动属性。两份 `args` 各 606 字节，去掉参考脚本每次刷新的 UTC 字段后完全一致，均保留 `pg=15`。这个参数仍需 0619 的维护入口被调用才生效，不能当作任何实机 GPU 运行证据。
+- 在两份历史镜像、501 项原始内核、500 项固定组件内核、mode 12 预链接候选共五个内核中，核对 `IOGPUFamily`、`IOMobileGraphicsFamily` 和 `IOSurface` 的预链接目录和 `__TEXT_EXEC` 内容。每个组件在五份输入中的摘要一致，并匹配 20H392 供体记录。三者的代码段一致性不能替代加速器注册或 ABI 运行验证。
+- 两份历史记录都出现 `NativeLegacyDisplay start ok`，默认关闭镜像还记录了 overlay 无 manifest。此次没有取得新的设备日志或新的实机显示、触摸、GPU 验收。
