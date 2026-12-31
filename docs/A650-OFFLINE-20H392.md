@@ -374,3 +374,28 @@ of kext range”，随后 panic。证据保存在 `maintenance/t12-a650-m4entry-
   boot `a3082758…`）、`t12-a650-prelinkfix-defaultoff`（`58a6ab19…`）。注意 gen3/gen4 已写入
   Preboot，回退 normal0 前需恢复 gen2 文件或直接使用默认关闭镜像（无 overlay manifest）。
 
+## 2027-01-01 00:10 · XR10-off 插件实机失败（backboardd 需要 XR10 管线）；已恢复 normal0
+
+- 重新刷入 XR10-off normal-metal2（overlay gen4，boot `2861fc38…`，owner trust `8f1afb7a…`，
+  plugin cdhash `4e0fbba9…`）后：
+  - `OVERLAY?` generation 4 mounted；`TRUST?` module 2 entry `4e0fbba9…`；GPU m12 / `METAL ok` /
+    `SUBT n3`；`IOMemoryDescriptor` 刷屏仅 304 行；overlay/staging 链路均正确。
+  - 但 backboardd 在启动显示管线时退出：`KEBAB RUNTIME EXIT: name=backboardd pid=56 ...
+    reason=13/0x4 desc=Metal failed to build render pipeline`，随后 “Too many corpses”、
+    SpringBoard 被终止，UI state=0；即关闭 NativeMetalXR10.alias 后，20H392 QuartzCore 无条件
+    请求的 XR10 render pipeline 无法构建，backboardd 崩溃。**不能简单关闭 XR10。**
+- 因此 NativeMetal V2 的 XR10 alias（`usesFP16`）必须保留；真正待解决的是显示端 `&w4a` 表面：
+  - `surface rejected 1080x2400 fmt=0x26773461 pl=1 str=1088 alloc=21299200 len=21299200`；
+  - `NativeLegacyDisplay` 的 `native_legacy_surface_bounds` 要求 `stride >= width*4`（4320），
+    而 &w4a 报告 stride=1088，且 `NativeMetalXR10.h` 的 `scanout()` 要求 `pitch/8 >= width`
+    （1088/8=136 < 1080），说明它不是 8bpp 线性 FP16 布局，而是 Apple 压缩 XR10 布局；
+  - 旧内置 KebabFramebuffer（`0395`/`0397`）实现的 `KPF_W40A`（0x77343061，8bpp 线性
+    LE BGRA16 ten-bit，sRGB 表转换）是**另一个 FourCC**，不能直接套用到 `&w4a`（0x26773461）。
+- 已恢复健康基线：刷 `t12-a650-m4r520dcsb-normal0`（boot `a3082758…`，overlay gen2/metal=0）：
+  `OVERLAY?` gen2 mounted、`TRUST?` 3 模块（`e7348dd7…`）、`UI?` state=2；本次启动 DCS 为
+  `error=5`（间歇，BACKLIGHT 未发布；此前同镜像 error=0），UI/进程正常。设备当前运行该 normal0。
+- 下一步（未做）：需在保留 XR10 alias 的前提下，让 CA 产生显示端可消费的 XR10/RGhA 布局
+  （参考 `NativeMetalXR10Board.h`/`NM_V2_XR10_PANEL_LAYOUT` 的 panel opt-in，或参考 pipa/
+  AdrenoMetal 前端对 render server 的能力约束），或为压缩 &w4a 找到同板参考解码路径；不要再次
+  关闭 NativeMetalXR10。
+

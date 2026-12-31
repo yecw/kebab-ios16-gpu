@@ -1,3 +1,13 @@
+### 2027-01-01 00:10 更新：XR10-off 失败（backboardd 管线）；恢复 normal0
+
+- XR10-off normal2（gen4/`4e0fbba9…`/boot `2861fc38…`）实机：overlay gen4/TRUST/GPU 注册正常，
+  但 backboardd `Metal failed to build render pipeline` 崩溃循环，SpringBoard 被杀，UI state=0。
+  结论：20H392 QuartzCore 必须保留 XR10 alias；不能简单关闭 XR10。
+- `&w4a`（0x26773461）stride=1088、alloc=21299200：不是线性 8bpp FP16；bounds 与
+  NativeMetalXR10.scanout 均不满足；旧 KebabFramebuffer KPF_W40A（0x77343061）是不同 FourCC。
+- 已恢复 normal0 `a3082758…`：overlay gen2/TRUST `e7348dd7…`/UI state=2；本次 DCS error=5
+  （间歇；BACKLIGHT 未发布），UI 正常。设备当前运行 normal0。
+
 ### 2026-12-31 23:40 更新：M4 mode 12 实机注册成功；权限/&w4a 与 USB 状态
 
 - normal-metal2（boot `6b605f76…`）实机：GOP 入口触发 mode 12；`GPUDUMP` 显示 GPU bring-up、

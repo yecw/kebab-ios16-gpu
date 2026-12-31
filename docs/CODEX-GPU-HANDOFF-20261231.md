@@ -1,6 +1,15 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
 
+> **2027-01-01 00:10 补记**：XR10-off 插件（`4e0fbba9…`，gen4）实机导致 backboardd
+> `Metal failed to build render pipeline` 崩溃（20H392 QuartzCore 无条件需要 XR10 管线），已证实
+> 不能关闭 NativeMetalXR10 alias。`&w4a`（0x26773461）stride=1088/alloc 21,299,200，非线性
+> 8bpp FP16；旧 KebabFramebuffer 的 KPF_W40A（0x77343061）是不同 FourCC。已恢复 normal0
+> `a3082758…`（overlay gen2/TRUST `e7348dd7…`/UI state=2；本次 DCS error=5）。下一步需在保留
+> XR10 alias 前提下解决 &w4a 布局/显示消费，参考 NativeMetalXR10Board panel opt-in 或 pipa 前端。
+
+
+
 > **2026-12-31 23:40 补记**：normal-metal2 实机已跑通 GOP→mode 12→GPU bring-up/CP/PUBLISH/
 > `METAL ok` 加速器注册；0643 grant 候选（`bebd4d14…`）让 backboardd 打开成功，但显示端拒绝
 > `&w4a`（fmt 0x26773461，XR10），swap rejected；参考 AdrenoMetal/gts7 扣留 XR10、PipaHakiosMetal
