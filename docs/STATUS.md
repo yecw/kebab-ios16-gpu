@@ -1,3 +1,24 @@
+## 2026-12-31 20:45 · M4 启动入口接入实际 16K 构建（离线，设备未刷写）
+
+- 基线：Codex `00cd67c`（500 项补丁、15 个固定组件；0641/0642 保留，0643 排除）。
+- 已将默认关闭的 `/chosen/hios-gpu-metal` 入口接入实际构建：
+  `GpuProbe.cpp`（`PIPA_GPU_ACCELERATOR=1` 时 DT 值 2 选 mode 12，并导出
+  `native_gpu_metal_available()`）、`KebabGopDisplay.cpp`（仅开关 >=2 且加速器代码可用时调用
+  `native_gpu_probe()`）、`build-gpu-pipa-16k.py`（`UNIXNU_PIPA_GPU_ACCELERATOR` 缺省 0、
+  受控候选设 1）。参考 alioth/pipa 的 probe 调用与旧 0068 DT 语义；同板原版 GOP 注册参考仍缺。
+- 隔离副本构建（主仓三文件逐字节一致）：
+  - 默认关闭 raw `kernel.macho` 63,668,224 B，`37f7e54b…`；无 `MetalPluginClassName`，
+    `GpuProbe.o` 无 `hios-gpu-metal`；含 unavailable 提示。
+  - 受控候选 raw `kernel.macho` 63,668,224 B，`9f88d516…`；含 `MetalPluginClassName`、
+    `NativeAdrenoMetalDevice`、`hios-gpu-metal`；实机未验证。
+  - 实际回放 500 项补丁；`IOUserClient.cpp` 无 `NativeSandboxGrantProcess`（0643 仍排除）；
+    未做 watchdog 后处理/打包/生成刷写镜像。
+- 当前设备仍是 12:36 的旧默认关闭镜像 `t12-a650-m4-defaultoff`（boot `b7436439…`，raw
+  `f6daddb9…`，501 项历史构建）：至 20:41 UI `state=2`、backboardd 存活、watchdog 约
+  `polls=28920`、无 panic；本轮未刷机/未写设备/未触发 PAS13。
+- M4 激活仍须用户当次明确授权（尤其 mode 12 含 PAS13/ZAP；旧授权已用完）；0643 未纳入，
+  Sandbox 原判定保留，插件权限/发现、导入/提交/围栏、A8 SFNC 等待仍缺证据。亮度继续暂缓。
+
 ## 2026-12-31 · A650 离线构建与主机证据
 
 [本轮复核](A650-OFFLINE-20H392.md)记录 500 项内核、r517 和 PR #12 的 A1/A5–A8 差距。设备保持原状。下文 501 项及 DT 开关描述属于 8d89f94，实际 16K 归档没有编入该开关。

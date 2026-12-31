@@ -20,6 +20,8 @@
 #include <libkern/c++/OSString.h>
 #include <libkern/c++/OSSymbol.h>
 #include <pexpert/pexpert.h>
+#include <pexpert/device_tree.h>
+#include <string.h>
 #include <mach/kmod.h>
 #include <kern/thread.h>
 #include <kern/task.h>
@@ -46,12 +48,33 @@ extern "C" void kebab_display_dsi_probe(void);
 extern "C" void native_adreno_accelerator_static_init(void) __asm__("__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp");
 extern "C" IOService *native_adreno_accelerator_allocate(void);
 extern "C" unsigned native_adreno_accelerator_instance_size(void);
+extern "C" void native_gpu_probe(void);
+extern "C" bool native_gpu_metal_available(void) __attribute__((weak_import));
 
 static volatile uint32_t g_load_kr[3] = { 0xdead, 0xdead, 0xdead };
 static volatile uint32_t g_surface_root_seen = 0, g_display_allocated = 0, g_display_started = 0;
 static volatile uint32_t g_registered = 0, g_clients = 0, g_swaps = 0, g_swap_rejects = 0, g_surface_rejects = 0;
 static volatile uint64_t g_last_client = 0, g_last_client_vptr = 0;
 static volatile uint32_t g_debug = 0, g_m3_probe = 0;
+
+/* M4 controlled switch: old kebab 0068 read /chosen/hios-gpu-metal (2 = publish the plugin-named
+ * accelerator). This 16K build carries the pipa Adreno650 probe; call its existing native_gpu_probe
+ * entry only when the DT switch asks for it. Reference: pipa/alioth LegacyDisplayProbe call to
+ * native_gpu_probe, and 0619's PIPAGPU maintenance entry; absent/0 keeps the current default-off boot. */
+static unsigned kebab_gop_gpu_metal_switch(void)
+{
+    DTEntry entry;
+    const void *property = nullptr;
+    unsigned bytes = 0;
+    uint32_t value = 0;
+    if (SecureDTLookupEntry(NULL, "/chosen", &entry) != kSuccess || !entry ||
+        SecureDTGetProperty(entry, "hios-gpu-metal", &property, &bytes) != kSuccess || !property ||
+        bytes < sizeof(value)) {
+        return 0;
+    }
+    memcpy(&value, property, sizeof(value));
+    return value;
+}
 
 /* TEMPORARY M1 probe: record the actual 20H392 prelinked class ABI before any
  * A650 accelerator/IOGPU publication. No class is instantiated or published. */
@@ -478,6 +501,13 @@ static void kebab_gop_start_thread(void *, wait_result_t)
                     if (g_m3_probe) {
                         kebab_probe_20h392_gpu_classes();
                         kebab_probe_20h392_agx_accelerator();
+                    }
+                    unsigned metal_switch = kebab_gop_gpu_metal_switch();
+                    if (metal_switch >= 2 && native_gpu_metal_available && native_gpu_metal_available()) {
+                        IOLog("KEBAB GOPDISP: /chosen/hios-gpu-metal=%u requests M4 GPU path; starting native_gpu_probe\n", metal_switch);
+                        native_gpu_probe();
+                    } else if (metal_switch >= 2) {
+                        IOLog("KEBAB GOPDISP: /chosen/hios-gpu-metal=%u ignored; this kernel was built without accelerator code\n", metal_switch);
                     }
                 }
             }

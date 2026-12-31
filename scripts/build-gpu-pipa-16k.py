@@ -59,7 +59,13 @@ def compile_one(source):
             # The XNU recipe has no stack-probe runtime; one Adreno650 frame would otherwise call ___chkstk_darwin.
             '-fno-stack-check']
     if source.name == 'GpuProbe.cpp':
-        cmd.append('-DPIPA_GPU_ACCELERATOR=0')
+        # Reference: UniXNU-alioth build-adreno650.py:98-102 compiles with accelerator code enabled.
+        # Baseline stays 0; a controlled M4 candidate sets UNIXNU_PIPA_GPU_ACCELERATOR=1, and runtime
+        # stays default-off unless /chosen/hios-gpu-metal=2 asks for the mode 12 Metal stage.
+        accelerator = os.environ.get('UNIXNU_PIPA_GPU_ACCELERATOR', '0')
+        if accelerator not in ('0', '1'):
+            sys.exit('UNIXNU_PIPA_GPU_ACCELERATOR must be 0 or 1')
+        cmd.append('-DPIPA_GPU_ACCELERATOR=' + accelerator)
     result = subprocess.run(cmd, cwd=recipe['directory'], capture_output=True, text=True)
     if result.returncode:
         sys.exit(f'{source}:\n' + result.stderr[-4000:])

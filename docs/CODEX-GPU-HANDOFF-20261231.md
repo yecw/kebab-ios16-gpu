@@ -1,5 +1,14 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
+
+> **2026-12-31 20:45 交接后状态**：Codex 已完成官方布局迁移与 A650 离线复核（最新
+> `00cd67c`，500 项补丁、15 个固定组件；详情见 `docs/A650-OFFLINE-20H392.md`）。Lead 已把
+> 默认关闭的 `/chosen/hios-gpu-metal=2` 启动入口接入实际 16K 构建（受控构建需
+> `UNIXNU_PIPA_GPU_ACCELERATOR=1`；默认 0 不启动 GPU 链）；离线 build 证据见该文档文末。
+> 当前设备仍运行 12:36 的旧默认关闭镜像 `t12-a650-m4-defaultoff`，未刷入新候选；未触发
+> PAS13、未写 Preboot/owner trust、未发布 accelerator。M4 激活须用户当次明确授权。
+
+
 对象：kebab（一加 8T / KB2000 / SM8250，16 KiB XNU 8796.141.3，20H392）。
 本文件是交给 Codex 的**任务交接与当前现场说明**，不是完成报告。开始前先读本文件、
 工作区 `AGENTS.md`、`UniXNU-kebab-4k/docs/skill-unixnu.md` 以及本仓库

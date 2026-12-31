@@ -1,5 +1,10 @@
 # A650 离线复核与 PR #12 评审
 
+> **2026-12-31 20:45 更新**：M4 的编译开关与 `/chosen/hios-gpu-metal` 启动入口已接入实际 16K
+> 构建路径（默认关闭；受控构建需 `UNIXNU_PIPA_GPU_ACCELERATOR=1`）。下方“开关尚未接入实际构建”
+> 描述的是 Codex 复核时点的基线；新构建证据与未授权边界见文末新增节。设备未刷写。
+
+
 2026-12-31，kebab / SM8250 / 20H392 / XNU 8796.141.3 / 16 KiB。
 在 `orig-display-migration@8d89f94` 上对齐 [UniXNU-kebab@3aa4401](https://github.com/yecw/UniXNU-kebab/tree/3aa4401ce7a5c48d317adf5975ec95b2ba1e19a2)。
 [PR #12 的计划](https://github.com/yecw/kebab-ios16-gpu/blob/05512692a976093a5c1c1dc8c9daa3f96cf681ed/docs/A650-ADVANCEMENT-PLAN.md#L149-L183)适合作为验收清单。A1 有新增主机证据，A5、A6 的开关尚未接入实际构建。本文未改变手机现状。
@@ -85,3 +90,60 @@ PR #12 的 A5/A6 和 A8 缺口均保留。现有候选无法用来验收原版 G
 - 两份原始信任缓存均与 P33 基线逐字节相同，ADT 中均无 M4 overlay 或 GPU 启动属性。两份 `args` 各 606 字节，去掉参考脚本每次刷新的 UTC 字段后完全一致，均保留 `pg=15`。这个参数仍需 0619 的维护入口被调用才生效，不能当作任何实机 GPU 运行证据。
 - 在两份历史镜像、501 项原始内核、500 项固定组件内核、mode 12 预链接候选共五个内核中，核对 `IOGPUFamily`、`IOMobileGraphicsFamily` 和 `IOSurface` 的预链接目录和 `__TEXT_EXEC` 内容。每个组件在五份输入中的摘要一致，并匹配 20H392 供体记录。三者的代码段一致性不能替代加速器注册或 ABI 运行验证。
 - 两份历史记录都出现 `NativeLegacyDisplay start ok`，默认关闭镜像还记录了 overlay 无 manifest。此次没有取得新的设备日志或新的实机显示、触摸、GPU 验收。
+
+## 2026-12-31 20:45 · M4 启动入口接入（离线构建，设备未刷写）
+
+基线为 Codex 的 `00cd67c`（500 项补丁、15 个固定组件、0641/0642、排除 0643）。本轮按其
+“交给下一位开发者”第 1 条，把默认关闭的 M4 入口接入实际 16K 构建路径；不改变生产 ADT、
+启动参数、权限检查或设备现场。
+
+### 改动
+
+1. [scripts/build-gpu-pipa-16k.py](../scripts/build-gpu-pipa-16k.py)：`GpuProbe.cpp` 的编译宏改为
+   `UNIXNU_PIPA_GPU_ACCELERATOR`（缺省 `0`；受控 M4 候选设 `1`）。参考
+   [alioth build-adreno650.py:98–102](https://github.com/FFT-infra/UniXNU-alioth/blob/e4f9243be178bb6af46feef63e8b05019cefb65b/scripts/build-adreno650.py#L98-L102)
+   与 Codex 隔离候选 `07ad22d1…`。
+2. [package/gpu-pipa/GpuProbe.cpp](../package/gpu-pipa/GpuProbe.cpp)：在 `#if PIPA_GPU_ACCELERATOR`
+   下读取 `/chosen/hios-gpu-metal`；值为 `2` 时选择现有 mode 12 Metal stage，缺省/0 保持
+   `pg`/`pipa-gpu` 启动参数与原默认关闭行为；导出 `native_gpu_metal_available()`，供板级桥接
+   判断本内核是否编入加速器代码。
+3. [package/KebabGopDisplay.cpp](../package/KebabGopDisplay.cpp)：显示 start 成功后读
+   `/chosen/hios-gpu-metal`；仅当值 `>=2` 且 `native_gpu_metal_available()` 为真时调用现有
+   `native_gpu_probe()`。默认构建显示 `ignored; this kernel was built without accelerator code`，
+   不启动 GPU 链。调用模式参考 pipa/alioth 在 `LegacyDisplayProbe` 调用 `native_gpu_probe`
+   （[pipa:715–721](https://github.com/DevEslam1/UniXNU-pipa-macos27/blob/a45eb59b566925bd4a76c9619e3f85cfb310290c/package/LegacyDisplayProbe.cpp#L715-L721)、
+   [alioth:1272–1273](https://github.com/FFT-infra/UniXNU-alioth/blob/8540a2638aeb768567cc25f478572b7225be0a7d/package/LegacyDisplayProbe.cpp#L1272-L1273)）
+   与现有 `0619` 的 `PIPAGPU` 维护入口；`/chosen/hios-gpu-metal` 语义沿用同板
+   [0068:197–210](https://github.com/leafpmpmp/kebab-ios16/blob/dbf35eefbc933143295faf8ba0109952942bbc65/local-changes/0068-kebab-gpu-accel.patch#L197-L210)。
+   这是对现有 GOP 生命周期的 P33 集成适配，不是同板 GOP 原样实现；同板原版 GOP 注册参考仍缺。
+
+### 构建证据（隔离副本 `maintenance/codex-a650-pr12-20261231/candidate`，与主仓三文件逐字节一致）
+
+- 默认关闭（`UNIXNU_PIPA_GPU_ACCELERATOR=0`）：raw `kernel.macho` 63,668,224 B，
+  SHA-256 `37f7e54b6039cc8f66e4e8a051bd87eb689a17c5a3df94c5b856b067f7648452`；含
+  `unavailable: this kernel has no IOAccelerator`，无 `MetalPluginClassName` /
+  `NativeAdrenoMetalDevice`；`GpuProbe.o` 无 `hios-gpu-metal`。
+- 受控候选（`UNIXNU_PIPA_GPU_ACCELERATOR=1`）：raw `kernel.macho` 63,668,224 B，
+  SHA-256 `9f88d5169e9b9a49293cfade1ca41cb644803880bbecd753d2cb8739611c9a57`；含
+  `MetalPluginClassName`、`NativeAdrenoMetalDevice`、`hios-gpu-metal` 与新的 GOP 启动日志。
+- 两份内核均链接 `_native_gpu_probe`；`KebabGopDisplay.o` 引用 `_native_gpu_probe`、
+  `_native_gpu_metal_available` 与 `SecureDTLookupEntry/GetProperty`；`GpuProbe.o` 同时导出
+  `_native_gpu_metal_available`。实际回放 500 项补丁；构建树 `IOUserClient.cpp` 中
+  `NativeSandboxGrantProcess` 出现次数为 0（0643 仍排除，原 Sandbox 判定保留）。
+- 同一配置重新链接会改变原始 `kernel.macho` 摘要（本轮两轮构建可见），故上述 hash 只标识
+  这两次本机产物；未做 watchdog 后处理、未打包、未生成新刷写镜像。
+- 主仓三文件与隔离副本构建输入逐字节一致；本轮没有重新打包 ADT/trust/boot。
+
+### 当前设备与未授权边界
+
+- 当前设备仍是 12:36 刷入的旧默认关闭镜像 `t12-a650-m4-defaultoff`（boot `b7436439…`，
+  raw `f6daddb9…`），不是本轮新候选；该旧镜像自 12:36 启动至 20:41 仍 UI `state=2`、
+  backboardd/aggregated 存活，watchdog 心跳约 `polls=28920`、无 panic（观察窗口；不替代新候选
+  资格，也不外推到长期稳定）。本轮没有刷机、串口写命令或设备写入。
+- **PAS13 / `PIPAGPU` 单次授权已用完**：受控候选在 `/chosen/hios-gpu-metal=2` 时进入 mode 12，
+  而 mode 12 的 GPU 硬件链包含 mode 10/11 的 ZAP/PAS13 步骤；按工作区硬限制，禁止在未获
+  用户当次明确授权时触发。当前也不得据此启动 M4 实机验收。
+- 权限/插件侧仍未验证：0643 未进入 500 项清单，`metal()` 设置的 `NativeSandboxGrantProcess`
+  在当前内核中不改变 Sandbox 判定；插件发现、客户端打开、真实 IOSurface 导入、方法 5 回退、
+  围栏完成与 A8 SFNC 显示等待仍是 `NOT_RUN`/未实现。设备现场、Preboot、owner trust 与
+  Data/SystemOS 未改动。

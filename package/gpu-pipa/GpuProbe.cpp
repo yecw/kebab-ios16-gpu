@@ -74,6 +74,7 @@ void touchRegion(const char *where) {
 extern "C" vm_offset_t ml_io_map_unmappable(vm_offset_t, vm_size_t, uint32_t);
 extern "C" void ml_io_unmap(vm_offset_t, vm_size_t);
 #include <pexpert/pexpert.h>
+#include <pexpert/device_tree.h>
 #include <string.h>
 #include "GpuRenderA650.h"
 extern "C" {
@@ -3181,6 +3182,13 @@ extern "C" IOReturn nativeGpuRestart(void *cookie, NativeAdrenoRing *ring, uint3
 }
 
 
+/* Board bridge checks this before calling the probe from /chosen/hios-gpu-metal; the
+ * default build (PIPA_GPU_ACCELERATOR=0) must never start the GPU chain from a DT switch. */
+extern "C" bool native_gpu_metal_available(void) {
+    return PIPA_GPU_ACCELERATOR != 0;
+}
+
+
 extern "C" void native_gpu_probe(void) {
     // Before the thread below submits anything: the submission's diagnostics read through it.
     native_adreno_dram_read32 = dramRead32;
@@ -3192,6 +3200,27 @@ extern "C" void native_gpu_probe(void) {
     /* 16K kebab boot-args are capped at 608 bytes; allow a short alias for the probe mode. */
     if (!parsed) parsed = PE_parse_boot_argn("pgpu", &mode, sizeof mode);
     if (!parsed) parsed = PE_parse_boot_argn("pg", &mode, sizeof mode);
+#if PIPA_GPU_ACCELERATOR
+    /* M4 controlled switch: old kebab 0068 selected its accelerator path from /chosen/hios-gpu-metal.
+     * Map value 2 onto this build's existing mode 12 Metal stage; absent/0 leaves the boot-arg path and
+     * the default-off behavior unchanged. Reference: leafpmpmp/kebab-ios16 0068 local-changes and
+     * docs/A650-OFFLINE-20H392.md; actual activation needs explicit owner authorization. */
+    {
+        unsigned metal_switch = 0;
+        DTEntry chosen;
+        const void *property = nullptr;
+        unsigned bytes = 0;
+        if (SecureDTLookupEntry(NULL, "/chosen", &chosen) == kSuccess && chosen &&
+            SecureDTGetProperty(chosen, "hios-gpu-metal", &property, &bytes) == kSuccess &&
+            property && bytes >= sizeof(metal_switch)) {
+            memcpy(&metal_switch, property, sizeof(metal_switch));
+        }
+        if (metal_switch >= 2) {
+            mode = 12;
+            parsed = (boolean_t)1;
+        }
+    }
+#endif
     // Before the early return, so this prints whichever path the call takes: a boot that reports
     // m7 and a boot that reports m12 differ here, and every row-based attempt was overwritten
     // before the 15 s scan could see it. It also says how many times this entry point ran, which
