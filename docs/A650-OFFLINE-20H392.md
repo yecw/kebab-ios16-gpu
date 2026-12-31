@@ -319,3 +319,58 @@ of kext range”，随后 panic。证据保存在 `maintenance/t12-a650-m4entry-
   `/chosen/hios-gpu-metal>=2` 且 `native_gpu_metal_available()` 为真时调用
   `native_gpu_probe()`；受控构建 `UNIXNU_PIPA_GPU_ACCELERATOR=1`）；当前缺的是实机
   授权/验证，不是调用入口。
+
+## 2026-12-31 23:05–23:40 · M4 mode 12 实机：GPU bring-up / accelerator 注册成功；0643 权限与 &w4a 显示问题
+
+用户“有需要直接刷机”后，实机刷入 normal-metal2 候选（metal=2，boot
+`6b605f76…`，raw `696bc079…`/adapted `9d7ea35b…`）并进一步验证 0643 权限与 r520 插件。
+
+### 1. normal-metal2：GOP 入口与加速器注册实机通过
+
+- 启动日志：`KEBAB GOPDISP: /chosen/hios-gpu-metal=2 requests M4 GPU path; starting
+  native_gpu_probe`；`GPUARG call 1 pipa-gpu=12 parsed=1 gMode=0`（DT 把 mode 12 覆盖生效）。
+- `GPUDUMP`（`maintenance/t12-a650-m4r520dcsb-normal2/query-GPUDUMP.txt`）：
+  - `row[0] GPU m12 gcc=ok cc=ok smmu=ok ...`、GCC/GPUCC/GMU/HFI/GX/GPUCTX/CP ok、`PUBLISH ok`；
+  - `row[21] ZAP nozap ...`（本次未进入 zap）；
+  - `row[24] METAL ok: accelerator registered (IOGPUFamily loaded, class size 136), Turnip options nocb`；
+  - `row[25] LIVE ...`、`row[30] SUBT n7 ...`、`row[31] GPUPARSE arg=12 parsed=1 gMode=0`。
+- 系统侧：DCS error=0/`BACKLIGHT` 发布；overlay gen2 mounted；TRUST 3 模块；UI state=2；
+  `IOUC AGXDeviceUserClient failed MACF` 依次出现于 backboardd、mediaserverd、FitnessWidget、
+  PosterBoard、chronod、CollectionsPoste 等（加速器已发布，进程能发现并尝试打开）。
+- 因原版 MACF/Sandbox 不授予自定义 GPU user client，0643 未进 501 项主线，backboardd 打开被拒；
+  GPU 注册/Metal 枚举路径在源码上已闭合，但权限仍阻塞插件使用。
+
+### 2. 0643 权限候选：backboardd 可打开，但显示端拒绝 `&w4a`
+
+- 参考 `UniXNU-main/patches/xnu-12377/zzw-native-adreno-sandbox-grant.patch` 做离线 grant 候选：
+  raw `d79781b0…` → adapted `2d95183a…`（0643 仅在候选构建期间加入 series，主仓 series 仍 501 项）；
+  boot `bebd4d14…`（`maintenance/t12-a650-m4r520dcsb-normal2-grant/`）。
+- 实机：backboardd 不再报 MACF（FitnessWidget/chronod 等清单外进程仍被拒）；但 display:
+  - `KEBAB GOPDISP: surface rejected 1080x2400 fmt=0x26773461 pl=1 str=1088 alloc=21299200 len=21299200`
+    即 8 bytes/pixel 的 `&w4a`（XR10 wide-gamut）表面，`NativeLegacyDisplay` 只接受
+    `BGRA`/`&BGA`/`RGhA`；随后 `swap rejected reason=4`、`verify_swap failed` 循环。
+  - 伴随大量 `IOMemoryDescriptor physical with managed page` backtrace 刷屏（非致命）；UI 无法更新。
+- 参考结论：
+  - `refs/AdrenoMetal/NativeBridgeMetalFrontend.mm:4518-4546`（以及 gts7 补丁）在 RenderBox 调用下
+    扣留 Apple3+ family，并扣留 `supportsExtendedXR10Formats`，避免 render server 选 64-bit XR10；
+  - `refs/UniXNU-pipa-macos27/drivers/PipaHakiosMetal/plugin/PipaHakiosMetalPlugin.mm:2115-2116,2240`
+    默认不启用 XR10（`PIPA_METAL_XR10` 才开），不广告 BGR10A2；
+  - NativeMetal V2 r520 的 `NativeMetalXR10.h` 注释称 20H392 QuartzCore backboardd 即使在
+    `supportsExtendedXR10Formats=NO` 时也会编译/请求 RGB10A8_2P_XR10（551），并对 backboardd
+    把 XR10 别名到 FP16；`supportsBGR10A2=YES`。
+- 两个插件实验（均不改内核，只改 r520 插件，重建 overlay/owner trust）：
+  1. `r520_bgr10off`（`supportsBGR10A2=NO`，cdhash `750d95c7…`，overlay gen3 staged 成功）：
+     实机仍出现 `&w4a`/swap rejected；IOMemoryDescriptor 刷屏较少。证明 BGR10A2 不是唯一触发。
+  2. `r520_xr10off`（`supportsBGR10A2=NO` + `NativeMetalXR10.h` 对 backboardd 关闭 XR10 别名，
+     cdhash `4e0fbba9…`，`maintenance/t12-a650-m4r520-xr10off/plugin-xr10off.patch`）：
+     overlay gen4 已通过 staging 写入 `/private/preboot/.hios-gpu-4`（every-boot PASS，
+     `staging4-live.log`），normal2 候选 `maintenance/t12-a650-m4r520xr4-normal2/`
+     （boot `2861fc38…`）已打包；**尚未实机启动**——刷写时 USB fastboot 数据端点失效。
+- 当前设备状态：boot_b 为 `staging-tail4`（gen4 staging boot）；Preboot 已存在 `.hios-gpu-2`
+  （r520 原插件）、`.hios-gpu-3`（bgr10off）、`.hios-gpu-4`（xr10off）。设备停在 fastboot，
+  USB 控制命令可枚举但 bulk 读写超时；`ResetDevice`/`USBDeviceReEnumerate` 后协议仍无响应，
+  需要物理重插 USB 或长按电源复位后再刷。待刷：`t12-a650-m4r520xr4-normal2`（XR10-off）。
+- 回退/已知可用候选：`t12-a650-m4r520dcsb-normal0`（overlay gen2/TRUST 3/UI state=2/metal=0，
+  boot `a3082758…`）、`t12-a650-prelinkfix-defaultoff`（`58a6ab19…`）。注意 gen3/gen4 已写入
+  Preboot，回退 normal0 前需恢复 gen2 文件或直接使用默认关闭镜像（无 overlay manifest）。
+

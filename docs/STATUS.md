@@ -1,3 +1,16 @@
+### 2026-12-31 23:40 更新：M4 mode 12 实机注册成功；权限/&w4a 与 USB 状态
+
+- normal-metal2（boot `6b605f76…`）实机：GOP 入口触发 mode 12；`GPUDUMP` 显示 GPU bring-up、
+  `PUBLISH ok`、`METAL ok: accelerator registered (IOGPUFamily loaded, class size 136)`；
+  DCS/backlight/overlay/TRUST/UI state=2 正常；AGXDeviceUserClient 对 backboardd 等报 MACF。
+- 0643 grant 候选（boot `bebd4d14…`）：backboardd 打开成功，但 display 拒绝 `&w4a`
+  （fmt 0x26773461，XR10 8bpp；`swap rejected reason=4`），UI 无法更新；IOMemoryDescriptor
+  刷屏。参考 AdrenoMetal/gts7 扣留 XR10 与 PipaHakiosMetal 默认关闭 XR10。
+- 插件实验：BGR10A2=NO（`750d95c7…`，gen3）仍 `&w4a`；XR10-off（`4e0fbba9…`，gen4）已
+  staging 写入 `/private/preboot/.hios-gpu-4`（PASS），normal2 候选 `2861fc38…` 待刷。
+- 当前设备在 fastboot，USB bulk 协议卡死（重枚举/ResetDevice 无效），需物理重插 USB/长按电源；
+  boot_b 当前为 gen4 staging image。回退候选：normal0 `a3082758…`、defaultoff `58a6ab19…`。
+
 ### 2026-12-31 21:25 更新：DCS-before-overlay 修复成功；当前设备 normal0
 
 - 0644 最终方案：DCS 先、overlay 后（`kebab_display_dcs_finished()` + overlay prepare

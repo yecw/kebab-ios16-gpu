@@ -1,6 +1,15 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
 
+> **2026-12-31 23:40 补记**：normal-metal2 实机已跑通 GOP→mode 12→GPU bring-up/CP/PUBLISH/
+> `METAL ok` 加速器注册；0643 grant 候选（`bebd4d14…`）让 backboardd 打开成功，但显示端拒绝
+> `&w4a`（fmt 0x26773461，XR10），swap rejected；参考 AdrenoMetal/gts7 扣留 XR10、PipaHakiosMetal
+> 默认关闭 XR10。r520 插件 BGR10A2=NO 仍 &w4a；XR10-off（cdhash `4e0fbba9…`，gen4）已 staging
+> 写入 Preboot，normal2 `2861fc38…` 待刷；刷写时 USB fastboot bulk 卡死，需物理重插/长按电源复位。
+> 主仓 series 仍 501 项（0643 仅离线候选）。详见 A650-OFFLINE-20H392.md。
+
+
+
 > **2026-12-31 21:25 补记**：0644 改为 DCS 先/overlay 后（`kebab_display_dcs_finished()` +
 > overlay prepare 等待），修复 DSIPROBE error=5/BACKLIGHT 缺失；当前设备 `t12-a650-m4r520dcsb-normal0`
 > （boot `a3082758…`）DCS error=0、BACKLIGHT 发布、overlay gen2 mounted、TRUST 3 模块、UI state=2。

@@ -1,6 +1,6 @@
 # kebab-ios16-gpu
 
-> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核已实机启动（修复 `XnuPrelink` 的 `__PRELINK_INFO` 布局后）；M4 staging/overlay owner-trust 已验证，metal=0 未触发 GPU/PAS13。当前设备运行 r520 normal0 候选（DCS 先于 overlay：`DSIPROBE error=0`、BACKLIGHT 正常；overlay gen2 mounted、TRUST 3 模块、UI state=2）；normal-metal2（mode 12/PAS13）尚未刷。以下 501 项记录仅适用于旧设备现场。
+> [A650 离线复核与 PR #12 评审](docs/A650-OFFLINE-20H392.md) · 15 个组件已固定，500 项补丁的 16 KiB 内核已实机启动（修复 `XnuPrelink` 的 `__PRELINK_INFO` 布局后）；M4 staging/overlay owner-trust 已验证，metal=0 未触发 GPU/PAS13。normal-metal2 已实机跑通 mode 12、GPU bring-up 与加速器注册（`METAL ok`）；0643 grant 候选让 backboardd 打开成功，但发现显示端 `&w4a`（XR10）拒绝。当前设备 boot_b 为 gen4 staging、USB fastboot 卡死待物理复位；XR10-off normal2 `2861fc38…` 待刷。以下 501 项记录仅适用于旧设备现场。
 
 > **2026-12-31 Codex 交接**：GPU/M4 任务交接与当前设备/授权状态见
 > [`docs/CODEX-GPU-HANDOFF-20261231.md`](docs/CODEX-GPU-HANDOFF-20261231.md)。
