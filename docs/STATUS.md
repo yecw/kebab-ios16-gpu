@@ -1,3 +1,15 @@
+### 2026-12-31 21:25 更新：DCS-before-overlay 修复成功；当前设备 normal0
+
+- 0644 最终方案：DCS 先、overlay 后（`kebab_display_dcs_finished()` + overlay prepare
+  等待，bounded 5 s）；`KebabGopDisplay` auto DCS 逻辑恢复。修复了 overlay 导致的
+  DSIPROBE error=5/BACKLIGHT 缺失回归。
+- 当前设备 `t12-a650-m4r520dcsb-normal0`（raw `696bc079…`/adapted `9d7ea35b…`/boot
+  `a3082758…`）：DCS error=0 count=9、BACKLIGHT published、overlay gen2 mounted、
+  TRUST 3 模块（owner `e7348dd7…`）、UI state=2；metal=0 未触发 GPU/PAS13。
+- normal-metal2 最新候选 `maintenance/t12-a650-m4r520dcsb-normal2/`（boot `6b605f76…`，
+  metal=2）已备但未刷；mode 12/PAS13 需用户明确授权。加速器 GOP 调用入口已在 `4c931d9`
+  接入；剩余为实机验证与 SFNC 消费端。
+
 ## 2026-12-31 21:15 · XnuPrelink 布局实机修复；M4 overlay/owner-trust 验证（设备当前状态）
 
 - 首次启动 500 项补丁内核失败（kext 全部报 `module start pointer is outside of kext range`）。

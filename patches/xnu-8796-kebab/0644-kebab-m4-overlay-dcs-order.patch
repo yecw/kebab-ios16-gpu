@@ -1,0 +1,37 @@
+--- a/iokit/Kernel/arm/KebabFramebuffer.cpp
++++ b/iokit/Kernel/arm/KebabFramebuffer.cpp
+@@ -174,6 +174,7 @@
+ #include "KebabNativeDsiProbe.h"
+ #include "KebabNativeBacklightService.h"
+ extern "C" void kebab_display_dsi_probe(void) { kebab_native_dsi_probe(); }
++extern "C" bool kebab_display_dcs_finished(void) { return __atomic_load_n(&kebab_dsi_probe_finished, __ATOMIC_ACQUIRE) != 0; }
+ extern "C" void kebab_display_clock_test(void) { kebab_native_mdp_clock_test(); }
+ 
+ enum {
+--- a/bsd/dev/kebab_gpu_overlay.c
++++ b/bsd/dev/kebab_gpu_overlay.c
+@@ -552,6 +552,8 @@
+ 	c->r->state = KGO_MOUNTED;
+ 	return 0;
+ }
++
++extern bool kebab_display_dcs_finished(void) __attribute__((weak_import));
+ 
+ void kebab_gpu_overlay_prepare(void);   /* kern_exec.c, before launchd */
+ void
+@@ -572,6 +574,15 @@
+ 	bzero(&c, sizeof(c));
+ 	r->entry = -2;
+ 	r->control_error = -1;
++	/* Finish panel DCS qualification before the overlay VFS/SHA-256 check/mount.
++	 * Running them concurrently (or mounting before DCS) made DSIPROBE fail with
++	 * error=5 and skipped BACKLIGHT publication. Bounded wait: if the display
++	 * bridge never reports completion, boot proceeds unchanged. */
++	if (kebab_display_dcs_finished) {
++		for (unsigned wait = 0; wait < 500 && !kebab_display_dcs_finished(); wait++) {
++			delay(10000);
++		}
++	}
+ 	if (!kgo_property("hios-gpu-overlay", &property, &size)) {
+ 		r->state = KGO_ABSENT;
+ 		goto done;

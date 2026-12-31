@@ -546,3 +546,6 @@ device:patches/xnu-8796-kebab/0641-kebab-m4-gpu-overlay-preboot.patch
 
 # M4 stage 1: TRUST? report of external trust cache modules (default off, read-only).
 device:patches/xnu-8796-kebab/0642-kebab-m4-trust-report.patch
+
+# M4: wait for overlay prepare before auto DCS qualification (backlight/DSIPROBE ordering).
+device:patches/xnu-8796-kebab/0644-kebab-m4-overlay-dcs-order.patch

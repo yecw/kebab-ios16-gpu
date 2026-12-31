@@ -1,6 +1,14 @@
 # P33 GPU / M4 交接给 Codex（2026-12-31）
 
 
+> **2026-12-31 21:25 补记**：0644 改为 DCS 先/overlay 后（`kebab_display_dcs_finished()` +
+> overlay prepare 等待），修复 DSIPROBE error=5/BACKLIGHT 缺失；当前设备 `t12-a650-m4r520dcsb-normal0`
+> （boot `a3082758…`）DCS error=0、BACKLIGHT 发布、overlay gen2 mounted、TRUST 3 模块、UI state=2。
+> 最新 normal-metal2 `6b605f76…` 已备未刷（mode 12/PAS13 待明确授权）。GOP 加速器调用入口已在
+> `4c931d9` 接入；SFNC 消费端仍待实现。
+
+
+
 > **2026-12-31 21:15 补记**：首次实机启动发现并修复 `XnuPrelink` `__PRELINK_INFO` 布局回归
 > （host workaround 已在 `scripts/apply-xnu-prelink-fix.py`/`board.toml`）；r520 staging 已把
 > generation 2 写入 Preboot，normal-metal0 已实机验证 overlay gen2 + owner trust r520 +

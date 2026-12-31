@@ -289,3 +289,28 @@ of kext range”，随后 panic。证据保存在 `maintenance/t12-a650-m4entry-
   state=2 正常）。未在本次内修复；后续需把 overlay 检查与 DCS 资格时序解耦或允许 DCS 重试，
   然后再评估 M4 激活。
 - 旧的 gen1 离线镜像与未修复 prelink 的 r520 镜像均不可再用于启动；仅保留作历史记录。
+
+### 21:25 · DCS/overlay 顺序修复与最终 normal0 验证
+
+- 上一段记录的 `DSIPROBE error=5` 回归已修：先试让 auto DCS 等 overlay 完成，
+  结果 PIO 只读到 2 条且 `error=5`（更差）；改为 **DCS 先、overlay 后**：
+  - `KebabFramebuffer.cpp` 导出 `kebab_display_dcs_finished()`（读
+    `kebab_dsi_probe_finished`）。
+  - `kebab_gpu_overlay_prepare()` 在 manifest check/mount 前等待 DCS 完成（weak 引用、最多
+    500×10 ms，显示不存在时照常继续）。
+  - auto DCS 触发条件保持不变（恢复 0644 初版前的 `KebabGopDisplay` 逻辑）。
+  - 补丁 0644 更新为 `KebabFramebuffer.cpp` + `kebab_gpu_overlay.c`；series 501 项。
+- 实机（`t12-a650-m4r520dcsb-normal0`，raw `696bc079…` → adapted `9d7ea35b…`，boot img
+  `a308275880a3ca29a2650ed5e739fb33e73aa4ff3b8efc6fbe1b331e05a2d8a4`）：
+  - auto DCS 先运行：`DSIPROBE result error=0 count=9 ...`，`BACKLIGHT` 正常发布；
+  - 随后 `GPU OVERLAY: generation 2, 8 entries, 16632712 bytes ... mounted`；
+  - `OVERLAY?` mounted generation 2；`TRUST?` modules 3（owner engineering `e7348dd7…`）；
+    `UI?` state=2 checkin-completed=1；无 panic；显示/BACKLIGHT 恢复健康；
+  - `/chosen/hios-gpu-metal=0`，未触发 GPU/PAS13。
+- 当前设备运行上述 normal0 候选（overlay gen2 + owner trust r520，metal=0）；最新
+  normal-metal2 候选已备 `maintenance/t12-a650-m4r520dcsb-normal2/`（boot
+  `6b605f76…`，metal=2），**仍未刷**——mode 12 含 GPU 硬件链与 PAS13/ZAP，需用户单独明确授权。
+- 关于加速器注册：GOP 启动入口已在 `4c931d9` 接入（`KebabGopDisplay` 在
+  `/chosen/hios-gpu-metal>=2` 且 `native_gpu_metal_available()` 为真时调用
+  `native_gpu_probe()`；受控构建 `UNIXNU_PIPA_GPU_ACCELERATOR=1`）；当前缺的是实机
+  授权/验证，不是调用入口。
