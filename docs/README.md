@@ -5,6 +5,11 @@
 最新主线以 [STATUS.md](STATUS.md) 顶部为准。推进计划见
 [ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md)；P1 主机审计见
 [XR10-DISPLAY-AUDIT-20270101.md](XR10-DISPLAY-AUDIT-20270101.md)。
+基于 `91130da` 的 SFNC / GOP 对照见
+[SFNC-GOP-ASSOCIATION-20270101.md](SFNC-GOP-ASSOCIATION-20270101.md)；
+`&BGA` 与 `&w4a` 计划见
+[BGA-PLAN-20270101.md](BGA-PLAN-20270101.md)、
+[W4A-PLAN-20270101.md](W4A-PLAN-20270101.md)。这些是计划与源码对照，不是资格证明。
 
 历史输入阶段：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
 
@@ -14,6 +19,9 @@
 | --- | --- |
 | [STATUS.md](STATUS.md) | 最新实机基线、候选边界与当前阻塞 |
 | [ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md) | 基于 `ff7bdb4` 的推进计划；取代 PR #12。计划不是 Metal 或显示完成证明 |
+| [SFNC-GOP-ASSOCIATION-20270101.md](SFNC-GOP-ASSOCIATION-20270101.md) | 基于 `91130da` 的 SFNC 跨版本对照；当前不能接到原版 GOP CPU 路径 |
+| [BGA-PLAN-20270101.md](BGA-PLAN-20270101.md) | `&BGA` 计划。swap 接受不是显示资格 |
+| [W4A-PLAN-20270101.md](W4A-PLAN-20270101.md) | `&w4a` 计划。无解码参考前保持拒绝 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 实际开发/构建/验证与发布约定 |
 | [REPOSITORY-LAYOUT.md](REPOSITORY-LAYOUT.md) | 文件整理、现存入口与上游格式 2 差距 |
 | [PLATFORM-BASELINE-20261029.md](PLATFORM-BASELINE-20261029.md) | 补充公开的硬件 nonce/APFS/SMP/内存历史证据 |
