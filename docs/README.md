@@ -5,6 +5,9 @@
 最新主线以 [STATUS.md](STATUS.md) 顶部为准。推进计划见
 [ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md)；P1 主机审计见
 [XR10-DISPLAY-AUDIT-20270101.md](XR10-DISPLAY-AUDIT-20270101.md)。
+把 A650 GPU 真正驱动起来的分步计划见
+[A650-GPU-DRIVE-PLAN-20270101.md](A650-GPU-DRIVE-PLAN-20270101.md)。
+该计划不是 Metal、显示或 GOP 完成证明。
 
 历史输入阶段：[0544真实触点边缘来源](EDGE-GESTURES-0544.md)、[0543屏幕关联与人工失败](EDGE-GESTURES-0543.md)、[0542坐标盲区与人工失败](EDGE-GESTURES-0542.md)、[0541逻辑画布](LAYOUT-SCALING-0541.md)。
 
@@ -14,6 +17,7 @@
 | --- | --- |
 | [STATUS.md](STATUS.md) | 最新实机基线、候选边界与当前阻塞 |
 | [ADVANCEMENT-PLAN-20270101.md](ADVANCEMENT-PLAN-20270101.md) | 基于 `ff7bdb4` 的推进计划；取代 PR #12。计划不是 Metal 或显示完成证明 |
+| [A650-GPU-DRIVE-PLAN-20270101.md](A650-GPU-DRIVE-PLAN-20270101.md) | 基于 `91130da` 的 A650 驱动计划：先固定缺口和查询契约，再主机测试、实现等待、原生构建，最后才是授权后的实机。计划不是驱动可用证明 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 实际开发/构建/验证与发布约定 |
 | [REPOSITORY-LAYOUT.md](REPOSITORY-LAYOUT.md) | 文件整理、现存入口与上游格式 2 差距 |
 | [PLATFORM-BASELINE-20261029.md](PLATFORM-BASELINE-20261029.md) | 补充公开的硬件 nonce/APFS/SMP/内存历史证据 |
